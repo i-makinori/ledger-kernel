@@ -114,8 +114,10 @@ NAME-STEP, NAME-IND)."
                     (every #'digit-char-p (subseq s (+ pos 2)))))))))
 
 (defun entry-aux-p (e)
-  "An intermediate lemma of some other proof (see AUXILIARY-NAME-P)."
-  (and (derived-kind-p (entry-kind e)) (auxiliary-name-p (entry-name e))))
+  "An intermediate lemma of some other proof (see AUXILIARY-NAME-P), or the
+implication of an inference law, which nobody wrote."
+  (and (derived-kind-p (entry-kind e))
+       (or (auxiliary-name-p (entry-name e)) (implication-entry-p e))))
 
 (defun find-cited-entry (line ledger)
   "The entry that the justification of proof LINE refers to, or NIL."

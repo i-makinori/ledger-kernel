@@ -2,31 +2,38 @@
 
 (in-package :ledger-kernel)
 
-;;; A proof of Gamma, H |- PHI abbreviates one of Gamma |- H -> PHI. Here
-;;; the second is written out, line by line, the textbook way:
+;;; |- is a relation between proofs and formulas; -> is a symbol inside a
+;;; formula. The Deduction Theorem is the operation that leads from one to
+;;; the other, from a proof of Gamma, H |- PHI to one of Gamma |- H -> PHI.
+;;; It belongs to the meta level, and here it is carried out each time, line
+;;; by line, the textbook way:
 ;;;   - a line that does not depend on H is kept as it is, and, when a later
 ;;;     step needs H -> A, the :INDEPENDENT template derives it;
 ;;;   - H itself becomes the :ASSUMPTION template's H -> H;
 ;;;   - a line made by an irule from lines that depend on H becomes that
 ;;;     irule's template, from the H -> P of its premises;
-;;;   - a theorem cited from lines that depend on H is unfolded: the lines of
-;;;     its instance are processed in its place, its hypotheses being the
-;;;     cited steps.
+;;;   - a theorem T: P |- C cited from lines that depend on H is not opened.
+;;;     Its implication, the theorem |- P -> C, is cited instead, which
+;;;     depends on nothing, and detached from P by MP.
 ;;; The templates come from the .system file (meta-theorem.lisp); an irule
 ;;; without one cannot be used on a line that depends on H.
 ;;;
-;;; A formula is derived once however often it is needed, and steps that the
-;;; conclusion does not use are left out.
+;;; The implication of T is itself made by this operation, the first time it
+;;; is needed, and admitted to the ledger as the theorem T/IMP.
 ;;;
-;;; The result is what gets checked, stored and re-verified at citations. So
-;;; nothing in this file is trusted, nor is the Deduction Theorem.
+;;; A formula is derived once however often it is needed, and steps that the
+;;; conclusion does not use are left out. Every proof made here is checked,
+;;; stored and re-verified at citations like any other. So nothing in this
+;;; file is trusted, and the Deduction Theorem is assumed nowhere.
 ;;;
 ;;; The expansion is a fold over the lines. Its accumulator is an immutable
 ;;; DRAFT, and what is known about each source line is a STAGE.
 
-(defstruct (draft (:constructor make-draft (&optional lines (count 0) numbers)))
+(defstruct (draft (:constructor make-draft (ledger &optional lines (count 0) numbers)))
   "LINES written so far, newest first, numbered 1..COUNT. NUMBERS maps each
-formula derived to its line, so that none is derived twice."
+formula derived to its line, so that none is derived twice. LEDGER is what
+the lines cite: the given one, with the implications added on the way."
+  (ledger nil :read-only t)
   (lines nil :read-only t) (count 0 :read-only t) (numbers nil :read-only t))
 
 (defstruct (stage (:constructor make-stage (formula kept implication)))
@@ -46,7 +53,8 @@ derivation, so that the conclusion is a derived line."
         (hyp-p (eq role :hyp)))
     (if (and known (not hyp-p))
         (values draft known)
-        (values (make-draft (cons (list number formula role by) (draft-lines draft))
+        (values (make-draft (draft-ledger draft)
+                            (cons (list number formula role by) (draft-lines draft))
                             number
                             (if hyp-p
                                 (draft-numbers draft)
@@ -59,11 +67,12 @@ derivation, so that the conclusion is a derived line."
     (cond (i (nth i premises))
           ((eq x :line) line))))
 
-(defun draft-case (draft case hyp premises premise-lines extras formula ledger open-hyps &optional line)
+(defun draft-case (draft case hyp premises premise-lines extras formula open-hyps &optional line)
   "(VALUES new-draft number-of-H->FORMULA): unless it is already there, write
 out the template of CASE. PREMISE-LINES are the draft's lines for H -> each
 premise, LINE the one for FORMULA itself (for :INDEPENDENT)."
-  (let ((known (tree-get (draft-numbers draft) (discharge-formula hyp formula ledger))))
+  (let* ((ledger (draft-ledger draft))
+         (known (tree-get (draft-numbers draft) (discharge-formula hyp formula ledger))))
     (if known
         (values draft known)
         (multiple-value-bind (binds template)
@@ -84,68 +93,79 @@ premise, LINE the one for FORMULA itself (for :INDEPENDENT)."
                              (walk draft (rest lines) (acons label number labels) number))))))
             (walk draft template nil nil))))))
 
-(defun draft-implication (draft stage hyp ledger open-hyps)
+(defun draft-implication (draft stage hyp open-hyps)
   "(VALUES new-draft number): the line for H -> STAGE's formula."
   (if (stage-implication stage)
       (values draft (stage-implication stage))
-      (draft-case draft :independent hyp nil nil nil (stage-formula stage) ledger open-hyps
+      (draft-case draft :independent hyp nil nil nil (stage-formula stage) open-hyps
                   (stage-kept stage))))
 
-(defun draft-implications-for (draft steps hyp ledger open-hyps)
-  "(VALUES new-draft numbers): DRAFT-IMPLICATION for each of STEPS."
-  (if (null steps)
+(defun draft-implications-for (draft stages hyp open-hyps)
+  "(VALUES new-draft numbers): DRAFT-IMPLICATION for each of STAGES."
+  (if (null stages)
       (values draft nil)
-      (multiple-value-bind (draft number) (draft-implication draft (first steps) hyp ledger open-hyps)
+      (multiple-value-bind (draft number) (draft-implication draft (first stages) hyp open-hyps)
         (multiple-value-bind (draft numbers)
-            (draft-implications-for draft (rest steps) hyp ledger open-hyps)
+            (draft-implications-for draft (rest stages) hyp open-hyps)
           (values draft (cons number numbers))))))
 
-(defun rename-inner-variables (proof avoid ledger)
-  "PROOF with each variable that occurs in AVOID but in neither PROOF's
-hypotheses nor its conclusion replaced by a fresh one. Such a variable is
-the cited proof's own affair, and its name must not clash with the
-hypotheses of the proof it is written into: Gen over v0 is refused while a
-hypothesis about v0 is open."
-  (let* ((statement (cons (proof-conclusion proof) (proof-hypotheses proof)))
-         (clashing (remove-if (lambda (v) (occurs-symbol-p v statement))
-                              (intersection (free-vars (mapcar #'rest proof) ledger)
-                                            (free-vars avoid ledger)))))
-    (instantiate-proof proof
-                       (loop for v in clashing
-                             for n from (next-fresh-index proof avoid)
-                             collect (cons v (fresh-var n))))))
+(defun detaching-rule (implication antecedent consequent ledger)
+  "The name of the irule that yields CONSEQUENT from IMPLICATION and
+ANTECEDENT: MP, whatever the system calls it."
+  (let ((e (find-if (lambda (e)
+                      (apply-rule e (list implication antecedent) nil consequent ledger nil
+                                  (next-fresh-index implication)))
+                    (entries-of-kind 'irule ledger))))
+    (if e (entry-rule-name e) (fail-expansion :no-detaching-rule))))
 
-(defun unfolded-lines (line premises avoid ledger)
-  "The instance behind the derived citation LINE, ready to be written in its
-place where the formulas AVOID are in play."
-  (rename-inner-variables (or (citation-instance line premises ledger :accepted t)
-                              (fail-expansion :no-instance (line-number line)))
-                          avoid ledger))
+(defun implication-citation (line premises e name ledger)
+  "The lines that take PREMISES to LINE's formula, which LINE derives by
+citing E, through E's implication NAME: |- P1 -> (... -> (Pn -> C)), then
+one detachment for each Pi."
+  (let* ((own (proof-hypotheses (second (entry-payload e))))
+         (hyps (loop for premise in premises for i from 0
+                     collect (list (list :premise i) premise :hyp nil)))
+         ;; A premise that E states twice is discharged once.
+         (used (loop for (p . before) on (reverse (mapcar #'list own hyps))
+                     unless (member (first p) before :key #'first :test #'equal)
+                       collect (second p) into found
+                     finally (return (reverse found))))
+         (implications (reduce (lambda (hyp rest)
+                                 (cons (discharge-formula (line-formula hyp) (first rest) ledger) rest))
+                               used :from-end t :initial-value (list (line-formula line)))))
+    (append hyps
+            (list (list (list :detached 0) (first implications) :th
+                        (cons name (nth-value 1 (line-references line ledger)))))
+            (loop for (implication consequent) on implications
+                  for hyp in used for i from 1
+                  collect (list (list :detached i) consequent :ir
+                                (list (detaching-rule implication (line-formula hyp) consequent ledger)
+                                      (list :detached (1- i)) (line-number hyp)))))))
 
-(defun draft-proof (draft lines hyp ledger &key open-hyps premises inlined)
-  "(VALUES new-draft last-step) after processing LINES. When INLINED, LINES
-are a cited theorem's, and their hypotheses are the steps PREMISES."
-  (labels ((walk (draft lines steps open-hyps premises last)
+(defun draft-proof (draft lines hyp &key open-hyps premises inlined)
+  "(VALUES new-draft last-stage) after processing LINES. When INLINED, LINES
+stand for one line of the proof, and their hypotheses are the stages
+PREMISES."
+  (labels ((walk (draft lines stages open-hyps premises last)
              (if (null lines)
                  (values draft last)
                  (let ((line (first lines)))
                    (if (and inlined (eq (line-role line) :hyp))
-                       (next draft lines steps open-hyps (rest premises)
-                             (or (first premises) (fail-expansion :premise-count)))
-                       (multiple-value-bind (draft step) (add draft line steps open-hyps)
-                         (next draft lines steps
-                               (if (and (eq (line-role line) :hyp) (stage-kept step))
+                       (next draft lines stages open-hyps (rest premises) (first premises))
+                       (multiple-value-bind (draft stage) (add draft line stages open-hyps)
+                         (next draft lines stages
+                               (if (and (eq (line-role line) :hyp) (stage-kept stage))
                                    (cons (line-formula line) open-hyps)
                                    open-hyps)
-                               premises step))))))
-           (next (draft lines steps open-hyps premises step)
-             (walk draft (rest lines) (acons (line-number (first lines)) step steps)
-                   open-hyps premises step))
-           (add (draft line steps open-hyps)
+                               premises stage))))))
+           (next (draft lines stages open-hyps premises stage)
+             (walk draft (rest lines) (acons (line-number (first lines)) stage stages)
+                   open-hyps premises stage))
+           (add (draft line stages open-hyps)
              (destructuring-bind (number formula role by) line
                (declare (ignore number))
-               (multiple-value-bind (numbers extras) (line-references line ledger)
-                 (let* ((cited (mapcar (lambda (n) (cdr (assoc n steps :test #'equal))) numbers))
+               (multiple-value-bind (numbers extras) (line-references line (draft-ledger draft))
+                 (let* ((cited (mapcar (lambda (n) (cdr (assoc n stages :test #'equal))) numbers))
                         (premises (mapcar #'stage-formula cited)))
                    (flet ((kept (by)
                             (multiple-value-bind (draft number) (draft-line draft formula role by)
@@ -155,21 +175,64 @@ are a cited theorem's, and their hypotheses are the steps PREMISES."
                      (cond
                        ((and (eq role :hyp) (equal formula hyp))
                         (multiple-value-call #'implied
-                          (draft-case draft :assumption hyp nil nil nil formula ledger open-hyps)))
+                          (draft-case draft :assumption hyp nil nil nil formula open-hyps)))
                        ((eq role :hyp) (kept nil))
                        ((every #'stage-kept cited)
                         (kept (cons (car by) (append (mapcar #'stage-kept cited) extras))))
                        ((eq role :ir)
                         (multiple-value-bind (draft premise-lines)
-                            (draft-implications-for draft cited hyp ledger open-hyps)
+                            (draft-implications-for draft cited hyp open-hyps)
                           (multiple-value-call #'implied
                             (draft-case draft (car by) hyp premises premise-lines extras formula
-                                        ledger open-hyps))))
+                                        open-hyps))))
                        (t
-                        (draft-proof draft (unfolded-lines line premises (cons hyp open-hyps) ledger)
-                                     hyp ledger
-                                     :open-hyps open-hyps :premises cited :inlined t)))))))))
+                        (multiple-value-bind (draft lines) (detour draft line premises)
+                          (draft-proof draft lines hyp :open-hyps open-hyps
+                                                       :premises cited :inlined t)))))))))
+           (detour (draft line premises)
+             ;; (VALUES new-draft lines): LINE by way of an implication.
+             (let ((e (or (nth-value 1 (citation-instance line premises (draft-ledger draft) :accepted t))
+                          (fail-expansion :no-instance (line-number line)))))
+               (multiple-value-bind (name ledger) (add-implication e (draft-ledger draft))
+                 (values (make-draft ledger (draft-lines draft) (draft-count draft) (draft-numbers draft))
+                         (implication-citation line premises e name ledger))))))
     (walk draft lines nil open-hyps premises nil)))
+
+(defun implication-entry-p (e)
+  "T iff E is the implication of an inference law, added by ADD-IMPLICATION."
+  (let ((origin (entry-origin e)))
+    (and (eq (first origin) :derived) (eq (third origin) :implication-of))))
+
+(defun add-implication (e ledger)
+  "(VALUES name new-ledger) where theorem NAME is the implication of derived
+entry E: for E: P1, ..., Pn |- C, the theorem |- P1 -> (... -> (Pn -> C)).
+It is made and checked the first time it is asked for."
+  (let* ((law (entry-rule-name e))
+         (name (intern (format nil "~A/IMP" (symbol-name law)) (symbol-package law)))
+         (known (first (derived-entries name ledger))))
+    (cond
+      ((null known)
+       (let* ((stored (second (entry-payload e)))
+              (hyps (remove-duplicates (proof-hypotheses stored) :test #'equal :from-end t)))
+         (multiple-value-bind (proof ledger)
+             (discharge-each stored (reverse hyps) ledger law)
+           (unless (%check-k-proof proof ledger)
+             (fail-expansion :implication-rejected law))
+           (values name (ledger-append ledger 'th (list name proof)
+                                       (list :derived proof :implication-of law))))))
+      ((and (implication-entry-p known) (eq (fourth (entry-origin known)) law))
+       (values name ledger))
+      (t (fail-expansion :name-taken name)))))
+
+(defun discharge-each (proof hyps ledger law)
+  "(VALUES proof new-ledger) with each of HYPS discharged from PROOF, that of
+the inference law LAW, in turn."
+  (if (null hyps)
+      (values proof ledger)
+      (multiple-value-bind (expanded next) (expand-deduction proof (first hyps) ledger)
+        (if expanded
+            (discharge-each expanded (rest hyps) next law)
+            (fail-expansion :cited law next)))))
 
 (defun finished-proof (draft number ledger)
   "DRAFT's lines as a proof of the formula of line NUMBER: that line last
@@ -191,13 +254,15 @@ hypothesis nor used."
             (list (line-number last)) nil))))
 
 (defun expand-deduction (proof hyp ledger)
-  "An ordinary kernel-form proof of Gamma |- H -> PHI from kernel-form PROOF
-of Gamma, HYP |- PHI (already accepted against LEDGER), or (VALUES NIL
+  "(VALUES expanded new-ledger): an ordinary kernel-form proof of Gamma |-
+H -> PHI from kernel-form PROOF of Gamma, HYP |- PHI (already accepted
+against LEDGER), and LEDGER with the implications it cites. Or (VALUES NIL
 reason) when some step has no case or does not match it."
   (catch 'expand-deduction
-    (multiple-value-bind (draft last) (draft-proof (make-draft) proof hyp ledger)
-      (multiple-value-bind (draft number) (draft-implication draft last hyp ledger nil)
-        (finished-proof draft number ledger)))))
+    (multiple-value-bind (draft last) (draft-proof (make-draft ledger) proof hyp)
+      (multiple-value-bind (draft number) (draft-implication draft last hyp nil)
+        (values (finished-proof draft number (draft-ledger draft))
+                (draft-ledger draft))))))
 
 (defun check-and-extend-by-deduction-direct (ledger name hyp-formula raw-proof
                                              &optional (log (silent-log)))
@@ -205,7 +270,8 @@ reason) when some step has no case or does not match it."
 it), PHI being RAW-PROOF's conclusion, as TH-DED entry NAME: expand
 RAW-PROOF into an ordinary proof of it and check that. Other hypotheses of
 RAW-PROOF must be supplied when the entry is cited. The entry holds the
-expansion; its ORIGIN keeps what was written. Returns the new ledger."
+expansion; its ORIGIN keeps what was written. Returns the new ledger, with
+the implications (ADD-IMPLICATION) that the expansion cites."
   (check-admissible-text name (list hyp-formula raw-proof) ledger log)
   (unless (deduction-discharge-entry ledger)
     (refuse-admission log name "this system does not declare the Deduction Theorem ~
@@ -219,11 +285,11 @@ expansion; its ORIGIN keeps what was written. Returns the new ledger."
       (multiple-value-bind (ok bad) (%check-k-proof proof ledger log)
         (unless ok
           (refuse-admission log name "line ~S of its proof is rejected." bad)))
-      (multiple-value-bind (expanded why) (expand-deduction proof hyp ledger)
+      (multiple-value-bind (expanded next) (expand-deduction proof hyp ledger)
         (unless expanded
           (refuse-admission log name "~S cannot be discharged from its proof ~S."
-                            hyp-formula why))
-        (multiple-value-bind (ok bad) (%check-k-proof expanded ledger)
+                            hyp-formula next))
+        (multiple-value-bind (ok bad) (%check-k-proof expanded next)
           (unless ok
             (refuse-admission log name "discharging ~S gives a proof rejected at ~S."
                               hyp-formula (find bad expanded :key #'first))))
@@ -234,5 +300,5 @@ expansion; its ORIGIN keeps what was written. Returns the new ledger."
           (refuse-admission log name "discharging ~S gives a proof of something else."
                             hyp-formula))
         (log-result log t "admission of ~S" name)
-        (ledger-append ledger 'th-ded (list name expanded)
+        (ledger-append next 'th-ded (list name expanded)
                        (list :derived-by-deduction hyp-formula raw-proof))))))

@@ -206,6 +206,10 @@ async function showEntry(k) {
     parts.push(el("p", { class: "muted" }, "演繹定理で仮定 ", el("span", { style: "font-family: var(--math)" }, formulaNode(e.discharged)), " を含意の前件に移した定理です。",
       `下の証明は略記で、カーネルは演繹定理を使わない ${e.expandedLines} 行の証明に展開して検証しています。`));
   }
+  if (e.implicationOf) {
+    parts.push(el("p", { class: "muted" }, "推論法則 ", el("code", {}, e.implicationOf),
+      " の含意の形です。演繹定理の展開に必要になったときに自動で作り、検証して加えました（.ledger ファイルにはありません）。"));
+  }
   parts.push(...dependencySections(e));
   if (e.conditions.length) {
     parts.push(el("div", { class: "section-title" }, "側条件"),

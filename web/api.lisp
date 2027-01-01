@@ -120,6 +120,7 @@ that are not axioms, rules or derived entries."
         "conditions" (json-map #'render-sexp (entry-conditions e))
         "discharged" (and ded-p (formula-json (entry-discharged e ledger) world))
         "expandedLines" (and ded-p (length (second (entry-payload e))))
+        "implicationOf" (and (implication-entry-p e) (render-sexp (fourth (entry-origin e))))
         "proof" (and proof (json-map (lambda (line) (proof-line-json line proof world)) proof))
         "usedBy" (entry-links-json world (entry-used-by deps k))
         "dependents" (entry-dependents-count deps k)

@@ -36,8 +36,9 @@ payloads are returned unchanged."
 
 (defun entry-command (e)
   "The command that rebuilds entry E, or NIL: a primitive entry comes back
-from its .system file, and a definition's NAME-DEF from replaying the
-definition, which is saved once, at its abbreviation."
+from its .system file, a definition's NAME-DEF from replaying the
+definition, which is saved once, at its abbreviation, and the implication of
+an inference law from replaying the theorem that needed it."
   (let ((origin (entry-origin e)) (payload (entry-payload e)))
     (if (eq (first origin) :primitive)
         (and (eq (entry-kind e) 'abbreviation) (by-description-command e))
@@ -45,7 +46,8 @@ definition, which is saved once, at its abbreviation."
           (atomic-wff-symbol (list :declare-atomic-wff-symbol payload))
           (variable-symbol (list :declare-variable-symbol payload))
           (predicate-schema-symbol (list* :declare-predicate-schema-symbol payload))
-          (th (unless (eq (third origin) :by-description) (cons :th (entry-source-payload e))))
+          (th (unless (member (third origin) '(:by-description :implication-of))
+                (cons :th (entry-source-payload e))))
           (th-ded (cons :th-ded (entry-source-payload e)))))))
 
 (defun by-description-command (e)

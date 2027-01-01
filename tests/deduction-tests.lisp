@@ -170,9 +170,9 @@ admitted only if that proof can be written out and checks."
          (proof '((0 (.eq v0 v3) :hyp nil)
                   (1 (.eq v1 v2) :hyp nil)
                   (2 (.forall v0 (.eq v1 v2)) :th (vacuous 1)))))
-    (expect "an inner variable of a cited theorem is renamed away from Gamma"
+    (expect "an inner variable of a cited theorem does not clash with Gamma"
             (commands-refused-p `((:th-ded inner-1 (.eq v1 v2) ,proof)) l) nil)
-    (expect "... and away from H"
+    (expect "... nor with H"
             (commands-refused-p '((:th-ded inner-2 (.eq v0 v3)
                                    ((0 (.to (.eq v0 v3) (.eq v1 v2)) :hyp nil)
                                     (1 (.eq v0 v3) :hyp nil)
@@ -185,6 +185,39 @@ admitted only if that proof can be written out and checks."
                                    ((0 (.eq v0 v1) :hyp nil) (1 (.forall v0 (.eq v0 v1)) :th (vacuous 0)))))
                                 l)
             t))
+  ;; An inference law cited from lines that depend on H: its implication.
+  (let* ((l (check-and-extend (fol-kernel) 'th 'law
+                              '((0 (.to a b) :hyp nil) (1 a :hyp nil) (2 a :hyp nil) (3 b :ir (MP 0 1)))))
+         (commands `((:th-ded via-law (.eq v0 v1)
+                      ((0 (.to (.eq v0 v1) c) :hyp nil) (1 (.eq v0 v1) :hyp nil)
+                       (2 c :th (law 0 1 1))))))
+         (l2 (ledger-from-commands commands :ledger l))
+         (implication (first (derived-entries '|LAW/IMP| l2)))
+         (proof (second (entry-payload (first (derived-entries 'via-law l2))))))
+    (expect "the implication of a cited inference law is a theorem of the ledger, marked as such"
+            (and implication (implication-entry-p implication)
+                 (null (proof-hypotheses (second (entry-payload implication))))
+                 (equal (proof-conclusion (second (entry-payload implication)))
+                        '(.to (.to a b) (.to a b))))
+            t)
+    (expect "... and it is cited in place of the law, whose proof is not written out"
+            (and (find '|LAW/IMP| proof :key (lambda (line) (car (line-by line))))
+                 (notany (lambda (line) (eq (car (line-by line)) 'law)) proof))
+            t)
+    (expect "... made once"
+            (= (count-if #'implication-entry-p
+                         (ledger-entries (ledger-from-commands
+                                          (subst 'via-law-2 'via-law commands) :ledger l2)))
+               1)
+            t)
+    (expect "... and not saved: replaying the commands makes it again"
+            (let ((saved (ledger-commands l2)))
+              (and (notany (lambda (c) (eq (second c) '|LAW/IMP|)) saved)
+                   (= (ledger-count (ledger-from-commands saved :ledger (fol-kernel)))
+                      (ledger-count l2))))
+            t)
+    (expect "Attack: another theorem already has the implication's name -- must error"
+            (commands-refused-p (cons '(:th |LAW/IMP| ((0 (.eq v0 v0) :axiom (IV.1)))) commands) l) t))
   (let ((l (fol-kernel)))
     (expect "the conclusion may be H itself, with another hypothesis after it"
             (commands-refused-p '((:th-ded last-is-h a ((0 a :hyp nil) (1 b :hyp nil) (2 a :th (self 0)))))

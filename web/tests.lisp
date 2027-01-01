@@ -22,6 +22,14 @@
               (string= (r '(.to (.le v0 v1) (.lt v0 (s v1)))) "v₀ ≤ v₁ → v₀ < S(v₁)") t)
       (expect "render: substitution in schemas as A[t/x]"
               (string= (r '(.to (.forall ?x ?a) (@subst ?x ?t ?a))) "(∀?X ?A) → ?A[?T/?X]") t)
+      (expect "render: names that differ only in case are told apart"
+              (and (string= (r '(one)) "one()") (string= (r '(|one|)) "|one|()")
+                   (string= (r '|v0|) "|v0|"))
+              t)
+      (expect "render: a name that looks like a formula, a number or another letter is not shown as one"
+              (and (string= (r '(.neg |0 = S(0)|)) "¬|0 = S(0)|") (string= (r '|0|) "|0|")
+                   (string= (r (intern (string (code-char #x391)) :ledger-kernel)) "|\\u{391}|"))
+              t)
       (expect "render: malformed input falls back to the S-expression"
               (stringp (r '(.to a))) t))))
 
@@ -46,6 +54,13 @@
         (evil (api-check zf "((0 #.(error \"boom\") :hyp nil))"))
         (junk (api-check zf "((0 (.in v0 v1)))")))
     (expect "api-check: a correct proof is accepted" (eq (gethash "ok" ok) 'yason:true) t)
+    (expect "api-check: ... and says on what it rests"
+            (and (string= (gethash "theory" ok) "ZF set theory")
+                 (equalp (map 'vector (lambda (e) (gethash "name" e))
+                              (gethash "rules" (gethash "foundations" ok)))
+                         #("mp"))
+                 (null (gethash "foundations" bad)))
+            t)
     (expect "api-check: a wrong proof is rejected at line 2"
             (and (eq (gethash "ok" bad) 'yason:false) (equal (gethash "failedAt" bad) "2")) t)
     (expect "api-check: per-line status accepted / accepted / rejected"

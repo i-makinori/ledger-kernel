@@ -31,7 +31,7 @@ linked to the entry that introduced it."
 (defun entry-reference-json (world e)
   "What every mention of entry E says: its number, name, kind and module."
   (json-obj "k" (entry-k e)
-            "name" (render-sexp (entry-name e))
+            "name" (name-text (entry-name e))
             "kind" (kind-string (entry-kind e))
             "module" (entry-module world (entry-k e))))
 
@@ -84,25 +84,22 @@ linked to the entry that introduced it."
                                          "kind" (kind-string (entry-kind cited))))
              more))))
 
-(defun foundations-json (world k)
-  "What entry K ultimately rests on: axioms, definitions, inference rules. NIL for entries
-that are not axioms, rules or derived entries."
+(defun foundations-json (world ks)
+  "The entries KS that something ultimately rests on, grouped."
   (let ((ledger (world-ledger world)))
-    (when (member (entry-kind (ledger-entry ledger k)) '(axiom irule th th-ded))
-      (let ((ks (entry-foundations (world-deps world) k)))
-        (flet ((links (group)
-                 (entry-links-json
-                  world
-                  (remove group (sort (copy-list ks) #'<)
-                          :test-not #'eq
-                          :key (lambda (k)
-                                 (let ((e (ledger-entry ledger k)))
-                                   (cond ((eq (entry-kind e) 'irule) :rule)
-                                         ((definition-entry-p e) :definition)
-                                         (t :axiom))))))))
-          (json-obj "axioms" (links :axiom)
-                    "definitions" (links :definition)
-                    "rules" (links :rule)))))))
+    (flet ((links (group)
+             (entry-links-json
+              world
+              (remove group (sort (copy-list ks) #'<)
+                      :test-not #'eq
+                      :key (lambda (k)
+                             (let ((e (ledger-entry ledger k)))
+                               (cond ((eq (entry-kind e) 'irule) :rule)
+                                     ((definition-entry-p e) :definition)
+                                     (t :axiom))))))))
+      (json-obj "axioms" (links :axiom)
+                "definitions" (links :definition)
+                "rules" (links :rule)))))
 
 (defun api-entry (world k)
   (let* ((ledger (world-ledger world))
@@ -124,6 +121,8 @@ that are not axioms, rules or derived entries."
         "proof" (and proof (json-map (lambda (line) (proof-line-json line proof world)) proof))
         "usedBy" (entry-links-json world (entry-used-by deps k))
         "dependents" (entry-dependents-count deps k)
-        "foundations" (foundations-json world k)
+        "foundations" (and (or (derived-kind-p (entry-kind e))
+                               (member (entry-kind e) '(axiom irule)))
+                           (foundations-json world (entry-foundations deps k)))
         ;; Editable text, one line per proof line.
         "proofSexp" (and proof (format nil "(~{~A~^~% ~})" (mapcar #'render-sexp proof))))))))

@@ -10,7 +10,8 @@
 ;;;;   data   tree, treap, ledger, vocabulary, debruijn, abbreviation
 ;;;;   kernel meta, pattern, judgement, proof, schema, memoization,
 ;;;;          citation, k-proof, admission
-;;;;   tools  meta-theorem, deduction, persistence, system-rules,
+;;;;   tools  meta-theorem, deduction, sha256, foundations,
+;;;;          persistence, system-rules,
 ;;;;          system-spec, function-definition, library: build or load
 ;;;;          ledgers; every derived entry passes the kernel. (The axioms
 ;;;;          and rules of a .system file are trusted.)
@@ -30,7 +31,7 @@
            #:write-ledger-to-file #:read-ledger-from-file #:write-commands-to-file
            #:bootstrap-kernel-from-spec #:bootstrap-kernel-from-spec-file
            #:read-system-spec-from-file
-           #:load-file #:load-files #:load-theory
+           #:load-file #:load-files #:load-theory #:foundations
            #:run-self-tests))
 
 (in-package :ledger-kernel)

@@ -1,3 +1,10 @@
+(:rests-on "e258d3d95baa17effbf79a5794db9c488a14f655aca18aabfb311ff8272d89e7"
+ ((axiom ii.1 ii.2 ii.3)
+  (irule mp)
+  (deduction-discharge)
+  (abbreviation .and .iff .or)
+  (term? var-term)
+  (wff? wff_neg? wff_to?)))
 (:th-ded th-contrapositive.t1 b
  ((0 a :hyp nil) (1 b :hyp nil)
   (2 (.to b (.neg (.neg b))) :th-ded (th-dneg-intro))

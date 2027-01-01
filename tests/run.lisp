@@ -13,6 +13,7 @@ summary. Returns T if every check passed (second value: (PASSED FAILED))."
              run-side-condition-self-tests
              run-vocabulary-self-tests
              run-type-condition-self-tests
+             run-foundations-self-tests
              run-classical-logic-self-tests
              run-derived-entry-memoization-self-tests
              run-iota-self-tests

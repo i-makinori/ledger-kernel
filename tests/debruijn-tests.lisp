@@ -185,11 +185,12 @@ order of first appearance; other pattern variables keep their names."
             (equal (third (entry-payload (rule 'irule 'gen))) '((?a) (?x) :=> (.forall ?x ?a)))
             t)
     (expect "a pattern written with .exists is stored as not forall not, its ?x bound"
-            (equal (third (entry-payload (rule 'irule 'iota)))
-                   '(((.neg (.forall ?bv1 (.neg ?a)))
-                      (.forall ?bv2 (.forall ?bv3 (.to (@subst ?bv1 ?bv2 ?a)
-                                                      (.to (@subst ?bv1 ?bv3 ?a) (.eq ?bv2 ?bv3))))))
-                     nil :=> (@subst ?bv1 (.iota ?bv1 ?a) ?a)))
+            (equal (third (entry-payload (rule 'axiom 'iota)))
+                   '(nil (.to (.neg (.forall ?bv1 (.neg ?a)))
+                              (.to (.forall ?bv2 (.forall ?bv3 (.to (@subst ?bv1 ?bv2 ?a)
+                                                                    (.to (@subst ?bv1 ?bv3 ?a)
+                                                                         (.eq ?bv2 ?bv3)))))
+                                   (@subst ?bv1 (.iota ?bv1 ?a) ?a)))))
             t)
     (expect "no rule has a ?BVn outside the scope of its binder"
             (every (lambda (e)

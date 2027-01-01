@@ -257,18 +257,23 @@ function groupByModule(refs) {
   return [...groups].flatMap(([module, rs]) => [el("div", { class: "ref-module" }, module), refList(rs)]);
 }
 
+function foundationNodes(f) {
+  const body = [];
+  if (f.axioms.length) body.push(el("div", { class: "dep-sub" }, `公理（${f.axioms.length}）`), ...groupByModule(f.axioms));
+  if (f.definitions.length) body.push(el("div", { class: "dep-sub" }, `定義（${f.definitions.length}）`), refList(f.definitions));
+  if (f.rules.length) {
+    body.push(el("div", { class: "dep-sub" }, "推論規則"),
+      el("p", { class: "inline-refs" }, ...joinNodes(f.rules.map(r =>
+        entryLink(r.k, r.name, { class: "link", title: r.text })), "、")));
+  }
+  return body;
+}
+
 function dependencySections(e) {
   const out = [];
   const f = e.foundations;
   if (f && (e.hasProof || f.definitions.length)) {
-    const body = [];
-    if (f.axioms.length) body.push(el("div", { class: "dep-sub" }, `公理（${f.axioms.length}）`), ...groupByModule(f.axioms));
-    if (f.definitions.length) body.push(el("div", { class: "dep-sub" }, `定義（${f.definitions.length}）`), refList(f.definitions));
-    if (f.rules.length) {
-      body.push(el("div", { class: "dep-sub" }, "推論規則"),
-        el("p", { class: "inline-refs" }, ...joinNodes(f.rules.map(r =>
-          entryLink(r.k, r.name, { class: "link", title: r.text })), "、")));
-    }
+    const body = foundationNodes(f);
     out.push(el("details", { class: "deps", open: "" },
       el("summary", {}, "この" + (e.hasProof ? "定理" : "エントリ") + "が依存している基礎"),
       ...body));
@@ -432,7 +437,8 @@ async function runCheck() {
     : null;
   if (r.ok) {
     summary.className = "summary ok";
-    summary.replaceChildren(el("span", { class: "verdict" }, "✓ 検証成功"), `全 ${r.lines.length} 行が受理されました。`, sequent);
+    summary.replaceChildren(el("span", { class: "verdict" }, "✓ 検証成功"), `${r.theory} の体系で、全 ${r.lines.length} 行が受理されました。`, sequent,
+      el("details", { class: "deps" }, el("summary", {}, "この証明が依存している基礎"), ...foundationNodes(r.foundations)));
   } else {
     summary.className = "summary bad";
     const why = r.error ? r.error : `${r.failedAt} 行目が受理されませんでした（それより前の行は受理、後の行は未検証）。`;

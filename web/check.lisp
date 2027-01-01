@@ -64,6 +64,12 @@ Nothing is added to the ledger."
            "ok" (json-bool ok)
            "error" check-error
            "failedAt" (and failed-at (render-sexp failed-at))
+           "theory" (world-title world)
+           ;; Accepted means accepted from these.
+           "foundations" (and ok (foundations-json
+                                  world
+                                  (proof-foundations proof (world-ledger world)
+                                                     (deps-foundations (world-deps world)))))
            "conclusion" (formula-json (proof-conclusion proof) world)
            "hypotheses" (json-map (lambda (f) (formula-json f world)) (proof-hypotheses proof))
            "lines" (map 'vector

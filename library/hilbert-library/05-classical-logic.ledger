@@ -1,3 +1,10 @@
+(:rests-on "70d441fdd749fcaffc62bdd7668e2baaa2cf9cdec3399b9c5b4416078451b40f"
+ ((axiom ii.1 ii.2 ii.3 iii.1 iii.2)
+  (irule gen mp)
+  (deduction-discharge)
+  (abbreviation .exists)
+  (term? var-term)
+  (wff? wff_forall? wff_neg? wff_to?)))
 (:th-ded th-ex-falso (.neg a)
  ((0 (.neg a) :hyp nil)
   (1 (.to (.neg a) (.to (.neg b) (.neg a))) :axiom (ii.1))

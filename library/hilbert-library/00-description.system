@@ -2,28 +2,20 @@
 ;;;
 ;;; Definite descriptions, loaded ON TOP OF 00-fol-language.system,
 ;;; 00-classical-logic.system and 00-equality.system: the term
-;;; (.iota x A), "the x such that A", the IOTA rule that gives it its
-;;; meaning.
-;;; DEFINE-FUNCTION-BY-DESCRIPTION (function-definition.lisp) proves a
-;;; definition's NAME-DEF with this rule.
+;;; (.iota x A), "the x such that A", and the axiom that gives it its
+;;; meaning. DEFINE-FUNCTION-BY-DESCRIPTION (function-definition.lisp)
+;;; proves a definition's NAME-DEF with it.
 
-;; (.iota x A): a TERM-producing binder. Inert on its own; all of its
-;; meaning comes from the IOTA irule below.
+;; (.iota x A): a TERM-producing binder, inert on its own.
 (:term-formation iota-term ((var? ?x) (wff? ?A)) (term? (.iota ?x ?A)))
 
-;; IOTA: from EXISTENCE (.exists ?x ?A) and UNIQUENESS "any two things
-;; satisfying A are equal", concludes A[(.iota ?x ?A)/?x]. An irule, not
-;; an axiom: existence and uniqueness are facts about a particular A and
-;; must be proved lines of the current proof. Premises are matched left
-;; to right, so ?x/?A are bound by the first before the second's @subst
-;; forms are evaluated.
-(:irule IOTA ((var? ?x) (wff? ?A) (@subst-ok? ?x (.iota ?x ?A) ?A))
-        (((.exists ?x ?A)
-          (.forall ?y (.forall ?z (.to (@subst ?x ?y ?A)
-                                       (.to (@subst ?x ?z ?A) (.eq ?y ?z))))))
-         nil :=>
-         (@subst ?x (.iota ?x ?A) ?A)))
-
-;; IOTA has no case of the Deduction Theorem: a case needs a proof template
-;; for H -> A[(.iota ?x ?A)/?x], and no axiom states IOTA. So a hypothesis
-;; cannot be discharged from a line that IOTA derives from it.
+;; IOTA: if some x satisfies A, and any two things satisfying A are equal,
+;; then the x such that A satisfies A. An axiom, so MP and Gen stay the only
+;; inference rules. It says nothing about (.iota x A) when A has no unique x.
+;; Patterns are matched left to right: ?x and ?A are bound by the first
+;; antecedent before the @subst forms are evaluated.
+(:axiom IOTA ((var? ?x) (wff? ?A) (@subst-ok? ?x (.iota ?x ?A) ?A))
+        (nil (.to (.exists ?x ?A)
+                  (.to (.forall ?y (.forall ?z (.to (@subst ?x ?y ?A)
+                                                    (.to (@subst ?x ?z ?A) (.eq ?y ?z)))))
+                       (@subst ?x (.iota ?x ?A) ?A)))))

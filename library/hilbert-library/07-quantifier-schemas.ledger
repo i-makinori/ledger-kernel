@@ -1,3 +1,10 @@
+(:rests-on "68fd709680c2e9efb738b19b3ce0790e031882f513e92f0d9fe46b38905a9ff6"
+ ((axiom ii.1 ii.2 ii.3 iii.1 iii.2 iv.3 iv.4)
+  (irule gen mp)
+  (deduction-discharge)
+  (abbreviation .and .exists .exists1)
+  (term? var-term)
+  (wff? wff_eq? wff_forall? wff_neg? wff_to?)))
 ;;; 07-quantifier-schemas.ledger
 ;;;
 ;;; Quantifier lemmas stated for predicate schemas: P and Q below stand

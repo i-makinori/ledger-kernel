@@ -82,7 +82,7 @@ Web UI も付いています。
   リンク、依存している公理と「この定理を使っている定理」の表示、ブラウザ上での
   証明の検証
 
-テスト: カーネル 346 件、Web 50 件がすべて通り、コンパイル警告 0 の状態です。
+テスト: カーネル 466 件、Web 50 件がすべて通り、コンパイル警告 0 の状態です。
 
 カーネル（`src/`）はコメント込みで約 2000 行です。論理そのものはコードに書かず、
 すべて `.system` ファイルに置いています。使われていない機能は `backup/` に、元の
@@ -100,7 +100,7 @@ Web UI も付いています。
 (require :asdf)
 (asdf:load-asd (merge-pathnames "ledger-kernel.asd"))
 (asdf:load-system :ledger-kernel)
-(asdf:test-system :ledger-kernel)      ; 最後に "346/346 self-tests passed." と出る
+(asdf:test-system :ledger-kernel)      ; 最後に "466/466 self-tests passed." と出る
 (in-package :ledger-kernel)
 ```
 
@@ -309,6 +309,12 @@ systemd のユニットと nginx の設定例、手順を [web/deploy/](web/depl
 - `.ledger` / `.system` ファイルはデータとしてだけ読み込みます（`#.(...)` による
   コード実行はできません）。`.ledger` ファイルが壊れていても書き換えられていても、
   起こりうるのは「読み込みに失敗する」ことだけです。
+- 1つの記号の役割は1つです。言語の定数（`zero`・`S`・`.in` など、形成規則に現れる記号）を、
+  変数・命題記号・述語スキーマとして宣言することはできません。逆に、すでに変数や略記に
+  なっている記号を、後から読み込む形成規則で使うこともできません（この検査がなかった版では、`zero` を変数として宣言する
+  `.ledger` から ¬(S x = S x) を証明できました）。
+- 検証する式は、書かれた式です。カーネル内部の記法（`(:bv n)`、変数のない束縛子、`@` の付く
+  形）を含む入力と、行のない証明は拒否します。
 - 道具が作った証明も、登録前に必ず検証されます。
 
 **無条件に信頼しているもの**
@@ -395,7 +401,7 @@ backup/                  カーネルから外した機能（元のコードと�
 sbcl --non-interactive \
      --eval '(require :asdf)' \
      --eval '(asdf:load-asd (merge-pathnames "ledger-kernel.asd"))' \
-     --eval '(asdf:test-system :ledger-kernel)'        # カーネル（346 件）
+     --eval '(asdf:test-system :ledger-kernel)'        # カーネル（466 件）
 ```
 
 Web UI のテストは `(asdf:test-system :ledger-kernel/web)` です（50 件。HTTP は使いません）。

@@ -34,6 +34,8 @@
                (:file "core-tests")
                (:file "deduction-tests")
                (:file "side-condition-tests")
+               (:file "vocabulary-tests")
+               (:file "type-condition-tests")
                (:file "persistence-tests")
                (:file "arithmetic-tests")
                (:file "classical-logic-tests")

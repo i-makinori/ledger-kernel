@@ -145,9 +145,9 @@ already bound -- no unification needed. Tries every axiom of that name."
 (defun check-k-proof (raw-proof ledger &optional (log (silent-log)))
   "Check RAW-PROOF, as written, against LEDGER; see %CHECK-K-PROOF. The
 proof is first put in kernel form (NAMED->DB-PROOF), so bound variables
-are compared up to renaming. A line holding a raw (:BV n) is rejected
-(CONTAINS-RAW-INDEX-P)."
-  (let ((raw-line (find-if #'contains-raw-index-p raw-proof)))
+are compared up to renaming. A line that is not written syntax is rejected
+(CONTAINS-KERNEL-FORM-P)."
+  (let ((raw-line (find-if #'contains-kernel-form-p raw-proof)))
     (if raw-line
         (values nil (and (consp raw-line) (car raw-line)))
         (%check-k-proof (named->db-proof raw-proof ledger) ledger log))))
@@ -156,6 +156,7 @@ are compared up to renaming. A line holding a raw (:BV n) is rejected
   "Check kernel-form RAW-PROOF against LEDGER, which the caller must already restrict
 to entries earlier than the one being admitted (e.g. ENTRIES-UPTO).
 Returns T, or (VALUES NIL n) where n is the first rejected line's number.
+A proof without lines proves nothing and is rejected, with n = NIL.
 Gamma (the open hypotheses) starts empty and grows with each :HYP line;
 a recursive check of a cited entry's proof starts its own empty Gamma.
 LOG is passed into those recursive checks, so a trace shows the full
@@ -182,7 +183,9 @@ expansion."
                                  (cons (k-line-formula line) open-hyps)
                                  open-hyps))
                        (values nil (k-line-numbering line)))))))
-    (walk raw-proof nil nil)))
+    (if (null raw-proof)
+        (values nil nil)
+        (walk raw-proof nil nil))))
 
 (defun match-schema-hyps-against-cited (pats nums proven-alist ledger binds)
   "MATCH-SCHEMA-ATOMS each premise pattern in PATS against the formula
@@ -577,10 +580,11 @@ that command rather than on its own."
     (error "CHECK-AND-EXTEND: the name ~S is already used by an existing ~
             TH/TH-DED entry -- refused to avoid an ambiguous or ~
             shadowing citation." name))
-  (when (contains-raw-index-p raw-proof)
+  (when (contains-kernel-form-p raw-proof)
     (log-admission-result log name nil)
-    (error "CHECK-AND-EXTEND: proof of ~S contains a raw (:bv n); write ~
-            bound variables by name." name))
+    (error "CHECK-AND-EXTEND: proof of ~S contains a raw (:bv n), a binder ~
+            without its variable, or an @-form; write bound variables by ~
+            name." name))
   ;; LEDGER does not yet contain the new entry, so it is already the
   ;; "entries strictly before" view. The payload, which citations read,
   ;; is the kernel form; the ORIGIN keeps the proof as written, for

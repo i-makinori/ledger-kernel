@@ -53,8 +53,8 @@ OPEN-HYPS are as in JUDGEMENT-BIND; top-level callers omit them."
 
 (defun judgement? (kind expr ledger &optional (seen nil) (open-hyps nil))
   "As %JUDGEMENT?, for EXPR as written (bound variables by name; a raw
-(:BV n) is refused, see CONTAINS-RAW-INDEX-P)."
-  (and (not (contains-raw-index-p expr))
+(:BV n), a binder without its variable or an @-form is refused, see CONTAINS-KERNEL-FORM-P)."
+  (and (not (contains-kernel-form-p expr))
        (%judgement? kind (named->db expr ledger) ledger seen open-hyps)))
 
 ;;; Declared symbols are base cases read off Sigma, not formation rules:

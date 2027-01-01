@@ -1,5 +1,4 @@
-;;;; debruijn.lisp -- bound variables as de Bruijn indices (machine B)
-;;;; Part of the ledger-kernel system (see ledger-kernel.asd).
+;;;; debruijn.lisp -- bound variables as de Bruijn indices
 
 (in-package :ledger-kernel)
 
@@ -49,8 +48,9 @@
        (consp (cdr x)) (integerp (cadr x)) (>= (cadr x) 0)
        (null (cddr x))))
 
+(declaim (inline binder-head-p))
 (defun binder-head-p (x)
-  (and (symbolp x) (member x (binder-heads) :test #'eq)))
+  (member x (binder-heads) :test #'eq))
 
 (defun db-binder-p (x)
   "T iff X is a kernel binder (Q BODY)."
@@ -59,45 +59,34 @@
 
 (defun named-binder-p (x)
   "T iff X is a surface binder (Q v BODY) with V a symbol."
-  (and (consp x) (symbolp (car x)) (binder-head-p (car x))
+  (and (consp x) (binder-head-p (car x))
        (consp (cdr x)) (consp (cddr x)) (null (cdddr x))
        (second x) (symbolp (second x))))
 
-;;; --- Fresh variables %0, %1, ... ----------------------------------------
+;;; --- Fresh variables %0, %1, ... and bound-variable names ?BV1, ?BV2, ... ---
 
-(defun fresh-var-index (sym)
-  "N if SYM is the fresh variable %N, else NIL."
-  (and (symbolp sym)
-       (let ((s (symbol-name sym)))
-         (and (> (length s) 1)
-              (char= (char s 0) #\%)
-              (loop for i from 1 below (length s) always (digit-char-p (char s i)))
-              (parse-integer s :start 1)))))
-
-(defun fresh-var-name-p (sym)
-  (and (fresh-var-index sym) t))
+(defparameter *fresh-variables*
+  (coerce (loop for n below 256 collect (intern (format nil "%~D" n) :ledger-kernel)) 'simple-vector)
+  "%0, %1, ... made once: almost every opening of a binder uses one of these.")
 
 (defun fresh-var (n)
   "The fresh variable %N."
-  (intern (format nil "%~D" n) :ledger-kernel))
+  (if (< n (length *fresh-variables*))
+      (svref *fresh-variables* n)
+      (intern (format nil "%~D" n) :ledger-kernel)))
+
+(defun fresh-var-name-p (sym)
+  "T iff SYM is a fresh variable %N."
+  (and (symbol-number sym "%") t))
 
 (defun next-fresh-index (&rest trees)
-  "1 + the largest N such that %N occurs in TREES (0 if none): %N and
-everything above it is fresh for TREES."
-  (let ((best -1))
-    (labels ((walk (x)
-               (cond ((consp x) (walk (car x)) (walk (cdr x)))
-                     (t (let ((n (fresh-var-index x)))
-                          (when (and n (> n best)) (setf best n)))))))
-      (walk trees))
-    (1+ best)))
+  "The least N such that %N and everything above it is fresh for TREES."
+  (next-number "%" trees))
 
-;;; --- Bound-variable names ?BV1, ?BV2, ... -------------------------------
-;;;
-;;; The one name a bound variable is shown and written with, in a theorem
-;;; as in a rule (system-spec.lisp): "bound variable n". It has the shape
-;;; of a pattern variable, so it can never be a declared symbol, and it is
-;;; accepted as the variable of a binder in any input.
+;;; ?BVn is the one name a bound variable is shown and written with, in a
+;;; theorem as in a rule (system-spec.lisp). It has the shape of a pattern
+;;; variable, so it can never be a declared symbol, and it is accepted as
+;;; the variable of a binder in any input.
 
 (defun bound-pattern-variable (n)
   "The name ?BVn."
@@ -105,11 +94,8 @@ everything above it is fresh for TREES."
 
 (defun bound-pattern-variable-name-p (sym)
   "T iff SYM is a bound-variable name ?BVn (n = 1, 2, ...)."
-  (and (symbolp sym)
-       (let ((s (symbol-name sym)))
-         (and (> (length s) 3) (string= (subseq s 0 3) "?BV")
-              (every #'digit-char-p (subseq s 3))
-              (char/= (char s 3) #\0)))))
+  (and (symbol-number sym "?BV")
+       (char/= (char (symbol-name sym) 3) #\0)))
 
 ;;; --- Surface <-> kernel ---------------------------------------------------
 
@@ -159,10 +145,6 @@ already in kernel form never goes back through them."
           (contains-kernel-form-p (cdr x)))
       (at-symbol-p x)))
 
-(defun named->db-proof (raw-proof ledger)
-  "NAMED->DB applied to every line of RAW-PROOF (formula and BY)."
-  (named->db raw-proof ledger))
-
 (defun pattern->db (pat)
   "As NAMED->DB, for a rule pattern: a binder whose variable is a concrete
 symbol, e.g. (.forall z ...) in a defining axiom, is converted; a binder
@@ -184,6 +166,11 @@ inside it, the concrete side has been opened, which removes one level."
                (t x))))
     (conv pat nil)))
 
+(defun binder-variables (form)
+  "The variables of the surface binders (Q v BODY) anywhere in FORM."
+  (fold-conses (lambda (acc x) (if (named-binder-p x) (adjoin (second x) acc :test #'eq) acc))
+               nil form))
+
 ;;; --- Opening and closing ----------------------------------------------
 
 (defun db-open (body term)
@@ -192,14 +179,14 @@ replaced by TERM (a locally closed term, e.g. a variable) and every index
 pointing further out lowered by one."
   (labels ((walk (x depth)
              (cond
+               ((atom x) x)
                ((bvar-p x)
                 (let ((i (second x)))
                   (cond ((= i depth) term)
                         ((> i depth) (bvar (1- i)))
                         (t x))))
-               ((db-binder-p x) (list (first x) (walk (second x) (1+ depth))))
-               ((consp x) (cons (walk (car x) depth) (walk (cdr x) depth)))
-               (t x))))
+               ((db-binder-p x) (recons x (car x) (recons (cdr x) (walk (second x) (1+ depth)) nil)))
+               (t (recons x (walk (car x) depth) (walk (cdr x) depth))))))
     (walk body 0)))
 
 (defun db-close (expr var)
@@ -209,29 +196,22 @@ outside EXPR raised by one. (Q (DB-CLOSE E v)) is \"Q v. E\"."
   (labels ((walk (x depth)
              (cond
                ((eq x var) (bvar depth))
+               ((atom x) x)
                ((bvar-p x)
                 (if (>= (second x) depth) (bvar (1+ (second x))) x))
-               ((db-binder-p x) (list (first x) (walk (second x) (1+ depth))))
-               ((consp x) (cons (walk (car x) depth) (walk (cdr x) depth)))
-               (t x))))
+               ((db-binder-p x) (recons x (car x) (recons (cdr x) (walk (second x) (1+ depth)) nil)))
+               (t (recons x (walk (car x) depth) (walk (cdr x) depth))))))
     (walk expr 0)))
 
 (defun locally-closed-p (x)
   "T iff every index in X points at a binder inside X."
   (labels ((walk (x depth)
              (cond
+               ((atom x) t)
                ((bvar-p x) (< (second x) depth))
                ((db-binder-p x) (walk (second x) (1+ depth)))
-               ((consp x) (and (walk (car x) depth) (walk (cdr x) depth)))
-               (t t))))
+               (t (and (walk (car x) depth) (walk (cdr x) depth))))))
     (walk x 0)))
-
-(defun occurs-symbol-p (sym x)
-  "T iff the symbol SYM occurs anywhere in X. In kernel form every symbol
-occurrence of a variable is a free occurrence."
-  (cond ((eq sym x) t)
-        ((consp x) (or (occurs-symbol-p sym (car x)) (occurs-symbol-p sym (cdr x))))
-        (t nil)))
 
 ;;; --- Back to the surface (for display only) -----------------------------
 

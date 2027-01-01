@@ -57,9 +57,7 @@
                                                (zf-ex y (zf-and (zf-in y b) phi))))))))
 
 (defun zf-ledger ()
-  (bootstrap-kernel-from-spec-file
-   (asdf:system-relative-pathname :ledger-kernel "library/zf-library/00-zf.system")
-   :ledger (connectives-ledger)))
+  (load-file (zf-library-path "00-zf.system") (connectives-ledger)))
 
 (defun zf-axiom-ok-p (ledger formula axiom-name)
   (check-k-proof (list (list 0 formula :axiom (list axiom-name))) ledger))

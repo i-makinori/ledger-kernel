@@ -5,7 +5,7 @@
 
 (defun connectives-ledger ()
   "The base system + 00-connectives.system."
-  (bootstrap-kernel-from-spec-file (library-path "00-connectives.system") :ledger (base-system-ledger)))
+  (with-modules (fol-kernel) "00-connectives.system"))
 
 (defun same-formula-p (ledger f g)
   "T iff F and G are the same formula to the kernel (after expanding
@@ -100,9 +100,9 @@ as their expansion, with no formation rule or axiom of their own."
 the variable is bound for free-variable checks and for substitution,
 without .EXISTS1 being a kernel binder."
   (expect "v0 is NOT free in (.exists1 v0 (.eq v0 v1))"
-          (meta-not-free-in? ledger nil 'v0 '(.exists1 v0 (.eq v0 v1))) t)
+          (meta-not-free-in? nil 'v0 (named->db '(.exists1 v0 (.eq v0 v1)) ledger)) t)
   (expect "v1 IS free in (.exists1 v0 (.eq v0 v1))"
-          (meta-not-free-in? ledger nil 'v1 '(.exists1 v0 (.eq v0 v1))) nil)
+          (meta-not-free-in? nil 'v1 (named->db '(.exists1 v0 (.eq v0 v1)) ledger)) nil)
   (expect "III.1 substitutes a free variable under .exists1: forall v1 E!v0 (v0=v1) -> E!v0 (v0=v2)"
           (check-k-proof '((0 (.to (.forall v1 (.exists1 v0 (.eq v0 v1))) (.exists1 v0 (.eq v0 v2)))
                               :axiom (III.1 v2)))
@@ -130,10 +130,8 @@ without .EXISTS1 being a kernel binder."
 directly to the propositional
 lemma not(A -> not-B) -> A, proved by hand from the classical library
 (ex falso, modus tollens, double negation)."
-  (let* ((ledger (reduce (lambda (l f) (read-ledger-from-file (library-path f) :ledger l))
-                         '("01-propositional-core.ledger" "02-predicate-core.ledger"
-                           "03-equality-core.ledger" "05-classical-logic.ledger")
-                         :initial-value ledger))
+  (let* ((ledger (with-modules ledger "01-propositional-core.ledger" "02-predicate-core.ledger"
+                   "03-equality-core.ledger" "05-classical-logic.ledger"))
          (core '(.to (.neg (.to A (.neg B))) A))
          (ledger (check-and-extend
                   ledger 'th 'th-and-elim-left-core
@@ -160,10 +158,8 @@ lemma not(A -> not-B) -> A, proved by hand from the classical library
 
 (defun connectives-library-ledger ()
   "CONNECTIVES-LEDGER + the 01/02/03/05 modules 06-connectives.ledger needs."
-  (reduce (lambda (l f) (read-ledger-from-file (library-path f) :ledger l))
-          '("01-propositional-core.ledger" "02-predicate-core.ledger"
-            "03-equality-core.ledger" "05-classical-logic.ledger")
-          :initial-value (connectives-ledger)))
+  (with-modules (connectives-ledger) "01-propositional-core.ledger" "02-predicate-core.ledger"
+    "03-equality-core.ledger" "05-classical-logic.ledger"))
 
 (defun test-connectives-library (ledger)
   "library/hilbert-library/06-connectives.ledger loads and its lemmas are usable."

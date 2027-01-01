@@ -14,8 +14,6 @@
 (asdf:load-asd (merge-pathnames "ledger-kernel.asd"))
 (asdf:load-system :ledger-kernel/web)
 
-(ledger-kernel:export-static-site
- (let ((out (uiop:getenv "OUT")))
-   (if (and out (plusp (length out)))
-       (uiop:ensure-directory-pathname out)
-       (merge-pathnames "site/" (uiop:getcwd)))))
+(format t "~&Static site written to ~A~%"
+        (ledger-kernel:export-static-site
+         (or (uiop:getenvp "OUT") (merge-pathnames "site/" (uiop:getcwd)))))

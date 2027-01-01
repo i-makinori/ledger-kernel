@@ -4,19 +4,6 @@
 
 (in-package :ledger-kernel)
 
-(defun peano-library-ledger ()
-  "FOL + connectives + Peano arithmetic + order, and the modules 01-06, 08-10."
-  (let ((l nil))
-    (dolist (f (append *base-system-files*
-                       '("00-connectives.system" "00-peano-arithmetic.system" "00-peano-order.system")))
-      (setf l (bootstrap-kernel-from-spec-file (library-path f) :ledger l)))
-    (dolist (f '("01-propositional-core.ledger" "02-predicate-core.ledger"
-                 "03-equality-core.ledger" "04-peano-arithmetic.ledger"
-                 "05-classical-logic.ledger" "06-connectives.ledger"
-                 "08-arithmetic.ledger" "09-order.ledger" "10-division.ledger")
-               l)
-      (setf l (read-ledger-from-file (library-path f) :ledger l)))))
-
 (defparameter *peano-laws*
   '((th-add-comm (.forall x1 (.forall x2 (.eq (+ x1 x2) (+ x2 x1)))))
     (th-add-assoc (.forall x1 (.forall x2 (.forall x3 (.eq (+ (+ x1 x2) x3) (+ x1 (+ x2 x3)))))))
@@ -92,8 +79,6 @@
 (defun run-peano-library-self-tests ()
   "The generated arithmetic and order libraries load (every proof
 re-verified) and their laws can be cited."
-  (let ((ledger (peano-library-ledger)))
-    (test-peano-laws ledger)
-    (expect "every TH-DED of the arithmetic libraries is expanded into a real, checked proof"
-            (every #'deduction-entry-expanded-p (entries-of-kind 'th-ded ledger)) t))
+  (let ((ledger (load-theory "peano")))
+    (test-peano-laws ledger))
   (format t "~%Peano library self-tests complete.~%"))

@@ -1,4 +1,4 @@
-;;;; server.lisp -- Hunchentoot routes
+;;;; server.lisp -- the HTTP server (Hunchentoot)
 ;;;;
 ;;;;   GET  /                          the single-page UI (static/index.html)
 ;;;;   GET  /static/...                JS / CSS
@@ -7,123 +7,115 @@
 ;;;;   GET  /api/entry?world=zf&k=12   one entry, with its proof
 ;;;;   POST /api/check                 {"world": "zf", "proof": "((0 ...) ...)"}
 ;;;;
-;;;; The server binds to 127.0.0.1 by default; put a reverse proxy (TLS,
-;;;; rate limits) in front of it to serve it publicly (web/deploy/). /api/check
-;;;; reads untrusted text with SAFE-READ-FORMS (no evaluation, no new
-;;;; symbols, bounded nesting), within a size limit, a time limit and a
-;;;; limit on concurrent checks. Nothing is ever added to a ledger.
+;;;; A server is a LEDGER-ACCEPTOR, which holds all it needs; several can run
+;;;; side by side. It binds to 127.0.0.1 by default; put a reverse proxy in
+;;;; front of it to serve it publicly (web/deploy/). /api/check reads
+;;;; untrusted text with SAFE-READ-FORMS, within a size limit, a time limit
+;;;; and a limit on concurrent checks. Nothing is ever added to a ledger.
 
 (in-package :ledger-kernel)
 
-(defvar *web-acceptor* nil)
+(defconstant +max-request-body-length+ 262144)
 
-(defun web-static-directory ()
-  (asdf:system-relative-pathname :ledger-kernel "web/static/"))
+(defun web-file (name)
+  "The pathname of NAME under web/static/."
+  (asdf:system-relative-pathname :ledger-kernel (concatenate 'string "web/static/" name)))
+
+(defclass ledger-acceptor (hunchentoot:acceptor)
+  ((worlds :initarg :worlds :reader acceptor-worlds)
+   (check-timeout :initarg :check-timeout :reader acceptor-check-timeout)
+   ;; Checking is CPU-bound, so only so many run at once.
+   (check-slots :initarg :check-slots :reader acceptor-check-slots)
+   (static-files :initform (hunchentoot:create-folder-dispatcher-and-handler
+                            "/static/" (web-file ""))
+                 :reader acceptor-static-files))
+  (:default-initargs :document-root nil :access-log-destination nil))
+
+(defmethod hunchentoot:process-connection :around ((acceptor ledger-acceptor) socket)
+  (declare (ignore socket))
+  (let ((hunchentoot:*hunchentoot-default-external-format*
+          (flexi-streams:make-external-format :utf-8))
+        (hunchentoot:*default-content-type* "text/html; charset=utf-8"))
+    (call-next-method)))
+
+(defmethod hunchentoot:acceptor-dispatch-request ((acceptor ledger-acceptor) request)
+  (let ((path (hunchentoot:script-name request))
+        (worlds (acceptor-worlds acceptor)))
+    (flet ((world () (find-world (or (hunchentoot:get-parameter "world" request) "zf") worlds)))
+      (cond
+        ((string= path "/")
+         (hunchentoot:handle-static-file (web-file "index.html") "text/html; charset=utf-8"))
+        ((string= path "/api/worlds") (json-reply (lambda () (api-worlds worlds))))
+        ((string= path "/api/entries") (json-reply (lambda () (api-entries (world)))))
+        ((string= path "/api/entry")
+         (json-reply (lambda ()
+                       (api-entry (world)
+                                  (or (parse-integer (or (hunchentoot:get-parameter "k" request) "")
+                                                     :junk-allowed t)
+                                      (error "Missing or invalid parameter k."))))))
+        ((string= path "/api/check") (check-reply acceptor request))
+        (t (let ((handler (funcall (acceptor-static-files acceptor) request)))
+             (if handler (funcall handler) (call-next-method))))))))
 
 (defun json-response (data &optional (status 200))
   (setf (hunchentoot:content-type*) "application/json; charset=utf-8"
         (hunchentoot:return-code*) status)
-  (with-output-to-string (out)
-    (yason:encode data out)))
+  (encode-json-string data))
 
-(defun call-with-json-errors (thunk)
+(defun json-error (status fmt &rest args)
+  (json-response (json-obj "error" (apply #'format nil fmt args)) status))
+
+(defun json-reply (thunk)
   "Encode (FUNCALL THUNK) as JSON; any error becomes a 400 {\"error\": ...}.
-A SERIOUS-CONDITION that is not an ERROR (running out of stack on absurdly
-nested input) is answered too, instead of taking the thread down."
+Running out of stack on absurdly nested input is answered too, instead of
+taking the thread down."
   (handler-case (json-response (funcall thunk))
-    (error (c) (json-response (json-obj "error" (princ-to-string c)) 400))
-    (serious-condition (c)
-      (json-response (json-obj "error" (format nil "Request too complex (~A)." (type-of c))) 400))))
+    (error (c) (json-error 400 "~A" c))
+    (serious-condition (c) (json-error 400 "Request too complex (~A)." (type-of c)))))
 
-;;; --- Limits for a server reachable from outside ----------------------------
-;;;
-;;; Checking is CPU-bound, so only *MAX-CONCURRENT-CHECKS* run at once; a
-;;; request arriving when all are busy is answered 503 at once rather than
-;;; queued. The request body is capped before it is parsed.
+(defun check-reply (acceptor request)
+  "Answer POST /api/check: 413 if the body is too large, before it is read;
+503 at once, rather than queueing, if all check slots are busy."
+  (let ((length (parse-integer (or (hunchentoot:header-in :content-length request) "")
+                               :junk-allowed t))
+        (slots (acceptor-check-slots acceptor)))
+    (cond
+      ((and length (> length +max-request-body-length+))
+       (json-error 413 "The request is too large."))
+      ((sb-thread:try-semaphore slots)
+       (unwind-protect (json-reply (lambda () (checked-request acceptor request)))
+         (sb-thread:signal-semaphore slots)))
+      (t (json-error 503 "The checker is busy; please try again in a moment.")))))
 
-(defvar *max-concurrent-checks* 2)
-(defvar *check-semaphore* nil)
-(defparameter *max-request-body-length* 262144)
-
-(defun call-with-check-slot (thunk)
-  (let ((sem (or *check-semaphore*
-                 (setf *check-semaphore* (sb-thread:make-semaphore :count *max-concurrent-checks*)))))
-    (if (sb-thread:try-semaphore sem)
-        (unwind-protect (funcall thunk)
-          (sb-thread:signal-semaphore sem))
-        (json-response (json-obj "error" "The checker is busy; please try again in a moment.") 503))))
-
-(defun handle-index ()
-  (hunchentoot:handle-static-file (merge-pathnames "index.html" (web-static-directory))
-                                  "text/html; charset=utf-8"))
-
-(defun handle-worlds () (call-with-json-errors #'api-worlds))
-
-(defun handle-entries ()
-  (call-with-json-errors
-   (lambda () (api-entries (or (hunchentoot:get-parameter "world") "zf")))))
-
-(defun handle-entry ()
-  (call-with-json-errors
-   (lambda ()
-     (let ((k (parse-integer (or (hunchentoot:get-parameter "k") "") :junk-allowed t)))
-       (unless k (error "Missing or invalid parameter k."))
-       (api-entry (or (hunchentoot:get-parameter "world") "zf") k)))))
-
-(defun handle-check ()
-  (let ((len (hunchentoot:header-in* :content-length)))
-    (if (and len (> (or (parse-integer len :junk-allowed t) 0) *max-request-body-length*))
-        (json-response (json-obj "error" "The request is too large.") 413)
-        (call-with-check-slot
-         (lambda ()
-           (call-with-json-errors
-            (lambda ()
-              (let* ((body (hunchentoot:raw-post-data :force-text t))
-                     (request (if (> (length (or body "")) *max-request-body-length*)
-                                  (error "The request is too large.")
-                                  (yason:parse (or body "{}")))))
-                (unless (hash-table-p request) (error "The request must be a JSON object."))
-                (api-check (or (gethash "world" request) "zf")
-                           (or (gethash "proof" request) ""))))))))))
-
-(defun web-dispatch-table ()
-  (list (hunchentoot:create-regex-dispatcher "^/$" 'handle-index)
-        (hunchentoot:create-folder-dispatcher-and-handler "/static/" (web-static-directory))
-        (hunchentoot:create-regex-dispatcher "^/api/worlds$" 'handle-worlds)
-        (hunchentoot:create-regex-dispatcher "^/api/entries$" 'handle-entries)
-        (hunchentoot:create-regex-dispatcher "^/api/entry$" 'handle-entry)
-        (hunchentoot:create-regex-dispatcher "^/api/check$" 'handle-check)))
+(defun checked-request (acceptor request)
+  (let ((body (or (hunchentoot:raw-post-data :request request :force-text t) "{}")))
+    (when (> (length body) +max-request-body-length+)
+      (error "The request is too large."))
+    (let ((parameters (yason:parse body)))
+      (unless (hash-table-p parameters)
+        (error "The request must be a JSON object."))
+      (api-check (find-world (or (gethash "world" parameters) "zf") (acceptor-worlds acceptor))
+                 (or (gethash "proof" parameters) "")
+                 :timeout (acceptor-check-timeout acceptor)))))
 
 (defun start-web-server (&key (port 8080) (address "127.0.0.1")
-                              (check-timeout *check-timeout-seconds*)
-                              (max-concurrent-checks *max-concurrent-checks*)
-                              (max-threads 16))
-  "Load the worlds (if not loaded yet) and serve the UI at
-http://ADDRESS:PORT/. CHECK-TIMEOUT (seconds per check),
-MAX-CONCURRENT-CHECKS and MAX-THREADS (connections served at once) bound
-what one client can make the server do. Returns the acceptor."
-  (setf *check-timeout-seconds* check-timeout
-        *max-concurrent-checks* max-concurrent-checks
-        *check-semaphore* (sb-thread:make-semaphore :count max-concurrent-checks))
-  (unless *worlds*
-    (format t "~&Loading worlds (every proof is re-verified)...~%")
-    (load-worlds))
-  (when *web-acceptor* (stop-web-server))
-  (setf hunchentoot:*hunchentoot-default-external-format* (flexi-streams:make-external-format :utf-8)
-        hunchentoot:*default-content-type* "text/html; charset=utf-8"
-        hunchentoot:*dispatch-table* (web-dispatch-table))
-  (setf *web-acceptor*
-        (hunchentoot:start (make-instance 'hunchentoot:easy-acceptor
-                                          :port port :address address
-                                          :access-log-destination nil
-                                          :taskmaster (make-instance
-                                                       'hunchentoot:one-thread-per-connection-taskmaster
-                                                       :max-thread-count max-threads
-                                                       :max-accept-count (* 2 max-threads)))))
-  (format t "~&Serving on http://~A:~D/~%" address port)
-  *web-acceptor*)
+                           (check-timeout +check-timeout-seconds+)
+                           (max-concurrent-checks 2)
+                           (max-threads 16)
+                           (worlds (load-worlds)))
+  "Serve the UI at http://ADDRESS:PORT/ and return the acceptor, for
+STOP-WEB-SERVER. CHECK-TIMEOUT (seconds per check), MAX-CONCURRENT-CHECKS
+and MAX-THREADS (connections served at once) bound what one client can make
+the server do."
+  (hunchentoot:start
+   (make-instance 'ledger-acceptor
+                  :port port :address address :worlds worlds
+                  :check-timeout check-timeout
+                  :check-slots (sb-thread:make-semaphore :count max-concurrent-checks)
+                  :taskmaster (make-instance 'hunchentoot:one-thread-per-connection-taskmaster
+                                             :max-thread-count max-threads
+                                             :max-accept-count (* 2 max-threads)))))
 
-(defun stop-web-server ()
-  (when *web-acceptor*
-    (hunchentoot:stop *web-acceptor*)
-    (setf *web-acceptor* nil)))
+(defun stop-web-server (acceptor)
+  "Stop a server started by START-WEB-SERVER."
+  (hunchentoot:stop acceptor))

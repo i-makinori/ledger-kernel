@@ -1,39 +1,36 @@
 ;;;; package.lisp -- ledger-kernel
 ;;;;
-;;;; A Hilbert-style proof checker whose state is one append-only,
-;;;; immutable LEDGER of numbered entries. Entry K is the K-th admitted
-;;;; entry; its ORIGIN is :PRIMITIVE (trusted, admitted only while loading
-;;;; a .system spec), :DECLARED (a fresh vocabulary symbol) or :DERIVED
-;;;; (carries a K-proof re-checked against entries strictly before K).
-;;;; Sigma (vocabulary) and Gamma (open hypotheses) are projections of,
-;;;; or arguments alongside, the ledger -- never global state. The one
-;;;; special variable is the optional verdict cache *DERIVED-VERIFY-CACHE*
-;;;; (k-proof.lisp, off by default), which changes only speed, never a
-;;;; verdict; apart from it the code uses no mutable global state.
+;;;; A Hilbert-style proof checker. Its state is one immutable LEDGER of
+;;;; numbered entries; every function takes the ledger it reads and returns
+;;;; the one it makes. No function changes a global: the only special
+;;;; variable that holds state, *VERDICTS* (memoization.lisp), is bound for
+;;;; the extent of one check or load and changes only its speed.
 ;;;;
-;;;; Layers:
-;;;;   kernel -- pattern, treap, ledger, debruijn, abbreviation, side-conditions, meta, judgement,
-;;;;             k-proof, meta-theorem: the trusted checker.
-;;;;   tools  -- persistence, deduction, system-spec,
-;;;;             function-definition: build or load ledgers and proofs;
-;;;;             every :DERIVED result still passes the kernel.
+;;;; Layers, in loading order:
+;;;;   data   tree, treap, ledger, vocabulary, debruijn, abbreviation
+;;;;   kernel meta, pattern, judgement, proof, schema, memoization,
+;;;;          citation, k-proof, admission
+;;;;   tools  meta-theorem, deduction, persistence, system-rules,
+;;;;          system-spec, function-definition, library: build or load
+;;;;          ledgers; every derived entry passes the kernel. (The axioms
+;;;;          and rules of a .system file are trusted.)
 
 (defpackage :ledger-kernel
   (:use :cl)
-  (:export #:entry-k #:entry-kind #:entry-payload
-           #:entry-origin #:ledger-append #:check-and-extend
-           #:declare-atomic-wff-symbol
-           #:declare-variable-symbol #:declare-predicate-schema-symbol #:judgement? #:run-self-tests
+  (:export #:entry-k #:entry-kind #:entry-payload #:entry-origin
+           #:ledger-append #:ledger-entries
+           #:declare-atomic-wff-symbol #:declare-variable-symbol
+           #:declare-predicate-schema-symbol
+           #:judgement? #:check-k-proof
+           #:check-and-extend #:check-and-extend-by-deduction-direct
+           #:define-function-by-description
            #:make-log-config #:silent-log
+           #:*memoize-citations* #:with-verdict-cache
            #:ledger-commands #:ledger-from-commands
-           #:write-ledger-to-file #:read-ledger-from-file
-           #:write-commands-to-file
-           #:check-and-extend-by-deduction-direct
-           #:enable-derived-entry-memoization
-           #:disable-derived-entry-memoization
-           #:reset-derived-entry-memoization
-           #:bootstrap-kernel-from-spec
+           #:write-ledger-to-file #:read-ledger-from-file #:write-commands-to-file
+           #:bootstrap-kernel-from-spec #:bootstrap-kernel-from-spec-file
            #:read-system-spec-from-file
-           #:bootstrap-kernel-from-spec-file))
+           #:load-file #:load-files #:load-theory
+           #:run-self-tests))
 
 (in-package :ledger-kernel)

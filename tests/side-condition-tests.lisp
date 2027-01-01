@@ -4,7 +4,7 @@
 (in-package :ledger-kernel)
 
 ;;; A .system file declares the meta-forms its side conditions are written
-;;; with, chosen from the kernel's catalog (KERNEL-META-CATALOG). A rule
+;;; with, chosen from the kernel's catalog (*META-PREDICATES*, *META-CONSTRUCTORS*). A rule
 ;;; may use only what its system has declared, before it; a system that
 ;;; declares none simply has no such side conditions.
 
@@ -33,7 +33,7 @@
                         '(@subst)))
             t)
     (expect "... and not @substitutes?, which none of its rules needs"
-            (declared-meta-form '@substitutes? :predicate base) nil))
+            (declared-meta-form '@substitutes? :meta-predicate base) nil))
   (expect "a system with no side condition needs no declaration"
           (spec-refused-p *bare-quantifier-spec*) nil)
   (expect "Attack: an axiom using @not-free-in? in a system that does not declare it -- must error"

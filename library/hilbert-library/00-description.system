@@ -3,7 +3,7 @@
 ;;; Definite descriptions, loaded ON TOP OF 00-fol-language.system,
 ;;; 00-classical-logic.system and 00-equality.system: the term
 ;;; (.iota x A), "the x such that A", the IOTA rule that gives it its
-;;; meaning, and the rule's case of the Deduction Theorem.
+;;; meaning.
 ;;; DEFINE-FUNCTION-BY-DESCRIPTION (function-definition.lisp) proves a
 ;;; definition's NAME-DEF with this rule.
 
@@ -24,13 +24,6 @@
          nil :=>
          (@subst ?x (.iota ?x ?A) ?A)))
 
-;; IOTA's case of the Deduction Theorem: H -> each premise |- H -> the
-;; conclusion. It has no template (no axiom states IOTA), so a discharge
-;; through IOTA trusts this case.
-(:meta-theorem deduction
-  (:case IOTA ((wff? ?H) (var? ?x) (wff? ?A))
-         (((@vdash ?H (.exists ?x ?A))
-           (@vdash ?H (.forall ?y (.forall ?z (.to (@subst ?x ?y ?A)
-                                                   (.to (@subst ?x ?z ?A) (.eq ?y ?z)))))))
-          nil :=>
-          (@vdash ?H (@subst ?x (.iota ?x ?A) ?A)))))
+;; IOTA has no case of the Deduction Theorem: a case needs a proof template
+;; for H -> A[(.iota ?x ?A)/?x], and no axiom states IOTA. So a hypothesis
+;; cannot be discharged from a line that IOTA derives from it.

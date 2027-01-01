@@ -4,17 +4,11 @@
 
 (in-package :ledger-kernel)
 
-(defun zf-library-path (name)
-  (asdf:system-relative-pathname :ledger-kernel (concatenate 'string "library/zf-library/" name)))
-
 (defun zf-logic-ledger ()
   "ZF-LEDGER (the three .system files) + hilbert-library 01/02/03/05/06:
 everything 01-empty-set.ledger is loaded on top of."
-  (reduce (lambda (l f) (read-ledger-from-file (library-path f) :ledger l))
-          '("01-propositional-core.ledger" "02-predicate-core.ledger"
-            "03-equality-core.ledger" "05-classical-logic.ledger"
-            "06-connectives.ledger")
-          :initial-value (zf-ledger)))
+  (with-modules (zf-ledger) "01-propositional-core.ledger" "02-predicate-core.ledger"
+    "03-equality-core.ledger" "05-classical-logic.ledger" "06-connectives.ledger"))
 
 (defun test-empty-set-library (ledger)
   "Loads 01-empty-set.ledger and checks its theorems and the definition
@@ -90,9 +84,6 @@ command is refused on load."
   "library/zf-library/01-empty-set.ledger and persistence of function definitions."
   (let* ((ledger (zf-logic-ledger))
          (ledger (test-empty-set-library ledger))
-         (ledger (progn (expect "every TH-DED of the ZF libraries is expanded into a real, checked proof"
-                                (every #'deduction-entry-expanded-p (entries-of-kind 'th-ded ledger)) t)
-                        ledger))
          (ledger (test-definition-persistence ledger)))
     (declare (ignorable ledger))
     (format t "~%Empty-set self-tests complete.~%")))

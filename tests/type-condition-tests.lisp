@@ -91,8 +91,5 @@ give P(0) |- forall x. P(x)."
     (test-constants-are-not-variables pa))
   (expect-axiom-types-checked
    *zf-axiom-instances*
-   (reduce (lambda (ledger path) (bootstrap-kernel-from-spec-file path :ledger ledger))
-           (list (library-path "00-connectives.system")
-                 (asdf:system-relative-pathname :ledger-kernel "library/zf-library/00-zf.system"))
-           :initial-value (base-system-ledger)))
+   (zf-ledger))
   (format t "~%Type-condition self-tests complete.~%"))

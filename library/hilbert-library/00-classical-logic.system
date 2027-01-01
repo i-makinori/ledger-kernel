@@ -24,19 +24,17 @@
 ;;;
 ;;; (@vdash ?H ?A): line ?A of a proof, depending on the hypothesis ?H
 ;;; that is being discharged, becomes Gamma |- ?H -> ?A. One case per way
-;;; a line can arise; a TH-DED entry is admitted only if every line of its
-;;; proof is covered (meta-theorem.lisp, deduction.lisp). Each case is the
-;;; textbook induction step for that rule; its (:proof ...) template is
-;;; that step written out as a proof, so a TH-DED is also built as a real
-;;; proof of Gamma |- H -> PHI and checked:
+;;; a line can arise: the textbook induction step for that rule, whose
+;;; (:proof ...) writes it out. A TH-DED is expanded with them into an
+;;; ordinary proof of Gamma |- H -> PHI, and that is checked (deduction.lisp);
+;;; the cases themselves are not trusted:
 ;;;   :assumption  H -> H                           from II.1, II.2
 ;;;   :independent A |- H -> A                      from II.1
 ;;;   MP           H -> (A -> B), H -> A |- H -> B  from II.2
 ;;;   Gen          H -> A |- H -> forall x A, x not free in H   from III.2
 ;;; Gen needs its variable not free in H; without that condition
 ;;; P(x) |- forall x P(x) would give |- P(x) -> forall x P(x).
-;;; A file that adds an inference rule may add its case
-;;; (00-description.system does, for IOTA).
+;;; A file that adds an inference rule may add its case.
 
 (:meta-theorem deduction
   (:discharge (@vdash ?H ?A) (.to ?H ?A))

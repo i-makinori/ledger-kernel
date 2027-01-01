@@ -20,17 +20,19 @@
 (asdf:load-system :ledger-kernel/web)
 
 (flet ((env (name default)
-         (let ((v (uiop:getenv name)))
-           (if (and v (plusp (length v))) v default)))
+         (or (uiop:getenvp name) default))
        (env-int (name default)
-         (let ((v (uiop:getenv name)))
-           (if (and v (plusp (length v))) (parse-integer v) default))))
-  (ledger-kernel:start-web-server
-   :address (env "ADDRESS" "127.0.0.1")
-   :port (env-int "PORT" 8080)
-   :check-timeout (env-int "LEDGER_CHECK_TIMEOUT" 20)
-   :max-concurrent-checks (env-int "LEDGER_MAX_CHECKS" 2)
-   :max-threads (env-int "LEDGER_MAX_THREADS" 16)))
+         (let ((v (uiop:getenvp name))) (if v (parse-integer v) default))))
+  (let ((address (env "ADDRESS" "127.0.0.1"))
+        (port (env-int "PORT" 8080)))
+    (format t "~&Loading the theories (every proof is re-verified)...~%")
+    (ledger-kernel:start-web-server
+     :address address
+     :port port
+     :check-timeout (env-int "LEDGER_CHECK_TIMEOUT" 20)
+     :max-concurrent-checks (env-int "LEDGER_MAX_CHECKS" 2)
+     :max-threads (env-int "LEDGER_MAX_THREADS" 16))
+    (format t "~&Serving on http://~A:~D/~%" address port)))
 
 ;; Keep the process alive when run non-interactively.
 (unless (find-package :swank)

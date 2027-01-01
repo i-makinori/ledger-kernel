@@ -16,18 +16,14 @@
 
 (defun classical-logic-ledger (ledger)
   "LEDGER with 01-propositional-core and 05-classical-logic loaded."
-  (reduce (lambda (l f) (read-ledger-from-file (library-path f) :ledger l))
-          '("01-propositional-core.ledger" "05-classical-logic.ledger")
-          :initial-value ledger))
+  (with-modules ledger "01-propositional-core.ledger" "05-classical-logic.ledger"))
 
 (defun axioms-cited-in-ledger (ledger)
   "The names of the axioms cited by :AXIOM lines in the stored proofs of
 LEDGER's TH / TH-DED entries."
   (let ((acc nil))
-    (dolist (e (treap-values-below (ledger-all ledger) nil) acc)
-      (let ((proof (case (entry-kind e)
-                     (th (second (entry-payload e)))
-                     (th-ded (third (entry-payload e))))))
+    (dolist (e (ledger-entries ledger) acc)
+      (let ((proof (and (derived-kind-p (entry-kind e)) (second (entry-payload e)))))
         (dolist (line proof)
           (when (eq (third line) :axiom)
             (pushnew (car (fourth line)) acc :test #'eq)))))))

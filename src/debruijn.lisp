@@ -137,18 +137,27 @@ entry is shown as written."
     ;; system's primitive symbols (abbreviation.lisp).
     (conv (if expand (expand-abbreviations x ledger) x) nil)))
 
-(defun contains-raw-index-p (x)
-  "T iff X contains a (:BV ...) form. Written input must name its bound
-variables: NAMED->DB passes a raw index through unchanged, where an
-enclosing binder captures it, so the kernel would check something other
-than the text stored and shown -- (.forall v0 (.eq v0 (:bv 0))) would be
-admitted as forall x. x = x. The entry points for written input (CHECK-K-PROOF,
-CHECK-AND-EXTEND, CHECK-AND-EXTEND-BY-DEDUCTION-DIRECT, JUDGEMENT?) refuse
-it; data already in kernel form never goes back through them."
-  (and (consp x)
-       (or (eq (car x) :bv)
-           (contains-raw-index-p (car x))
-           (contains-raw-index-p (cdr x)))))
+(defun contains-kernel-form-p (x)
+  "T iff X contains notation that is not written syntax, so that the
+kernel would check something other than the text stored and shown:
+  - a raw index (:BV n). NAMED->DB passes it through, where an enclosing
+    binder captures it: (.forall v0 (.eq v0 (:bv 0))) would be admitted as
+    forall x. x = x;
+  - a binder without its variable, (Q BODY). It is a binder to the kernel
+    but not to NAMED->DB, so an outer variable inside it is captured:
+    (.forall v0 (.neg (.forall (.eq v0 zero)))) would be admitted as
+    forall x. not forall y. y = zero;
+  - a meta-form @NAME. COMPUTE-SUBSTITUTIONS would evaluate a written
+    (@subst x t A) inside an abbreviation, and it does not avoid capture.
+The entry points for written input (CHECK-K-PROOF, CHECK-AND-EXTEND,
+CHECK-AND-EXTEND-BY-DEDUCTION-DIRECT, JUDGEMENT?) refuse all three; data
+already in kernel form never goes back through them."
+  (if (consp x)
+      (or (eq (car x) :bv)
+          (db-binder-p x)
+          (contains-kernel-form-p (car x))
+          (contains-kernel-form-p (cdr x)))
+      (at-symbol-p x)))
 
 (defun named->db-proof (raw-proof ledger)
   "NAMED->DB applied to every line of RAW-PROOF (formula and BY)."

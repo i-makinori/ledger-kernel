@@ -181,11 +181,23 @@ them."
 never be declared. (BINDER-HEADS) must be LIST*'s last argument."
   (member sym (list* :=> '.to '.eq '.neg (binder-heads)) :test #'eq))
 
+(defun formation-constant-p (sym ledger)
+  "T iff SYM is part of the language: it occurs in the pattern of a TERM?
+or WFF? formation rule, as ZERO, S and + do in Peano arithmetic. Such a
+symbol has a fixed meaning given by the system's axioms. Were it declared
+a variable as well, Gen and III.1 would apply to it, and P1 would yield
+forall zero. S x /= zero, hence S x /= S x."
+  (flet ((in-pattern-p (e)
+           (occurs-symbol-p sym (second (third (entry-payload e))))))
+    (or (some #'in-pattern-p (entries-of-kind 'term? ledger))
+        (some #'in-pattern-p (entries-of-kind 'wff? ledger)))))
+
 (defun fresh-symbol-name-p (sym ledger)
   "T iff SYM may be declared: a non-NIL, non-keyword symbol that is not a pattern variable,
 meta-tag or reserved head, and not already declared in any Sigma
 namespace (atomic wffs, variables and predicate schemas share one pool),
-nor a fresh variable %n."
+nor a constant of the language (FORMATION-CONSTANT-P), nor a fresh
+variable %n."
   (and (symbolp sym)
        ;; NIL ends every list and keywords (:BV, :INST, :LAMBDA, :HYP,
        ;; ...) are the kernel's own markers; a declared NIL would make
@@ -201,6 +213,7 @@ nor a fresh variable %n."
        (not (atomic-wff-symbol-p sym ledger))
        (not (variable-p sym ledger))
        (not (predicate-schema-arity sym ledger))
+       (not (formation-constant-p sym ledger))
        (not (abbreviation-head-p sym ledger))))
 
 (defun symbol-used-in-ledger-p (sym ledger)

@@ -281,8 +281,9 @@ new ledger."
     (unless (deduction-discharge-entry ledger)
       (refuse "this system does not declare the Deduction Theorem ~
                (:meta-theorem deduction ...), so ~S cannot be admitted by it." name))
-    (when (contains-raw-index-p (list hyp-formula raw-proof))
-      (refuse "~S contains a raw (:bv n); write bound variables by name." name))
+    (when (contains-kernel-form-p (list hyp-formula raw-proof))
+      (refuse "~S contains a raw (:bv n), a binder without its variable, or an ~
+               @-form; write bound variables by name." name))
     (unless (judgement? 'wff? hyp-formula ledger)
       (refuse "HYP-FORMULA ~S is not a well-formed formula." hyp-formula))
     (let ((db-hyp (named->db hyp-formula ledger))

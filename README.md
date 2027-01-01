@@ -96,7 +96,7 @@ ledger. The tools themselves need not be trusted.
   and proof trees, links to symbols and cited entries, display of the axioms an entry
   depends on and of "the theorems that use this theorem", and in-browser proof checking
 
-Tests: all 346 kernel tests and 50 Web tests pass, with zero compiler warnings.
+Tests: all 466 kernel tests and 50 Web tests pass, with zero compiler warnings.
 
 The kernel (`src/`) is about 2000 lines including comments. The logic itself is not
 written in the code; it all lives in `.system` files. Unused features have been moved to
@@ -115,7 +115,7 @@ ASDF. Start SBCL at the root of the repository:
 (require :asdf)
 (asdf:load-asd (merge-pathnames "ledger-kernel.asd"))
 (asdf:load-system :ledger-kernel)
-(asdf:test-system :ledger-kernel)      ; ends with "346/346 self-tests passed."
+(asdf:test-system :ledger-kernel)      ; ends with "466/466 self-tests passed."
 (in-package :ledger-kernel)
 ```
 
@@ -337,6 +337,12 @@ what is trusted unconditionally".
 - `.ledger` / `.system` files are read purely as data (code execution via `#.(...)` is not
   possible). Even if a `.ledger` file is corrupted or tampered with, the only possible
   outcome is "loading fails".
+- A symbol has one role. A constant of the language (`zero`, `S`, `.in`, ...: any symbol in
+  a formation rule) cannot be declared a variable, a propositional symbol or a predicate
+  schema, and a formation rule loaded later cannot use a symbol that is already a variable
+  or an abbreviation. (Before this was checked, a `.ledger` file that declared `zero` a variable could prove ¬(S x = S x).)
+- The formula checked is the formula written. Kernel notation in written input (`(:bv n)`,
+  a binder without its variable, an `@` form) is refused, and so is a proof without lines.
 - Proofs produced by tools are always verified before registration.
 
 **What is trusted unconditionally**
@@ -430,7 +436,7 @@ backup/                  Features removed from the kernel (original code and res
 sbcl --non-interactive \
      --eval '(require :asdf)' \
      --eval '(asdf:load-asd (merge-pathnames "ledger-kernel.asd"))' \
-     --eval '(asdf:test-system :ledger-kernel)'        # kernel (346 tests)
+     --eval '(asdf:test-system :ledger-kernel)'        # kernel (466 tests)
 ```
 
 The Web UI tests are run with `(asdf:test-system :ledger-kernel/web)` (50 tests; no HTTP

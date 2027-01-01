@@ -174,6 +174,42 @@ with its arity. WHAT names the directive, for the message."
             (t (walk c))))
     (dolist (f forms) (walk f))))
 
+;;; --- One symbol, one role -----------------------------------------------
+;;;
+;;; A symbol is a variable, an atomic wff, a predicate schema, an
+;;; abbreviation or a constant of the language. Declarations in a .ledger
+;;; file are checked by FRESH-SYMBOL-NAME-P. A .system file is trusted, but
+;;; it may be loaded on top of a .ledger file, which is not: a file that
+;;; had declared ZERO a variable, or defined S as a function, would
+;;; otherwise change what the axioms of Peano arithmetic say.
+
+(defun check-vocabulary-symbol (kind sym ledger)
+  "Signal an error if SYM, about to be admitted as KIND (ATOMIC-WFF-SYMBOL
+or VARIABLE-SYMBOL), already has another role in LEDGER. Repeating a
+declaration is harmless and allowed."
+  (when (or (formation-constant-p sym ledger)
+            (abbreviation-head-p sym ledger)
+            (predicate-schema-arity sym ledger)
+            (if (eq kind 'variable-symbol)
+                (atomic-wff-symbol-p sym ledger)
+                (variable-p sym ledger)))
+    (error "BOOTSTRAP-KERNEL-FROM-SPEC: ~S cannot be declared as ~(~A~); it ~
+            already has another role in this ledger." sym kind)))
+
+(defun check-formation-symbols (name result-pattern ledger)
+  "Signal an error if the formation rule NAME gives a place in the
+language to a symbol that LEDGER has as a variable or an abbreviation. An
+atomic wff is let through: A-H are seeded by default, a theory may well
+call a constant E, and a citation that instantiates it is re-verified."
+  (labels ((walk (x)
+             (cond ((consp x) (walk (car x)) (walk (cdr x)))
+                   ((and x (symbolp x)
+                         (or (variable-p x ledger) (abbreviation-head-p x ledger)))
+                    (error "BOOTSTRAP-KERNEL-FROM-SPEC: the formation rule ~S uses ~S, ~
+                            which is already a variable or an abbreviation."
+                           name x)))))
+    (walk (second result-pattern))))
+
 (defun bootstrap-kernel-from-spec (spec &key (atomic-symbols '(A B C D E F G H))
                                               (variables '(v0 v1 v2 v3 v4 v5))
                                               (ledger nil)
@@ -216,10 +252,13 @@ may use .EXISTS, itself an abbreviation). The ORIGIN keeps it as written."
                                           nil (list expanded) ledger)
                (admit ledger 'abbreviation (list head-pattern expanded) nil
                       (and (not (equal expanded body)) (list head-pattern body)))))
+           (admit-formation (ledger kind name conditions result-pattern)
+             (check-formation-symbols name result-pattern ledger)
+             (admit-rule ledger kind name conditions result-pattern))
            (admit-each (ledger kind syms)
-             (if (null syms)
-                 ledger
-                 (admit-each (admit ledger kind (car syms)) kind (cdr syms)))))
+             (dolist (sym syms ledger)
+               (check-vocabulary-symbol kind sym ledger)
+               (setf ledger (admit ledger kind sym)))))
     (let ((ledger (or ledger
                        (admit-each (admit-each (empty-ledger) 'atomic-wff-symbol atomic-symbols)
                                    'variable-symbol variables))))
@@ -229,9 +268,9 @@ may use .EXISTS, itself an abbreviation). The ORIGIN keeps it as written."
                 (:atomic-wff-symbols (admit-each ledger 'atomic-wff-symbol (cdr cmd)))
                 (:variable-symbols (admit-each ledger 'variable-symbol (cdr cmd)))
                 (:term-formation (destructuring-bind (name conditions result-pattern) (cdr cmd)
-                                    (admit-rule ledger 'term? name conditions result-pattern)))
+                                    (admit-formation ledger 'term? name conditions result-pattern)))
                 (:wff-formation (destructuring-bind (name conditions result-pattern) (cdr cmd)
-                                   (admit-rule ledger 'wff? name conditions result-pattern)))
+                                   (admit-formation ledger 'wff? name conditions result-pattern)))
                 (:axiom (destructuring-bind (name conditions form) (cdr cmd)
                           (admit-rule ledger 'axiom name conditions form)))
                 (:irule (destructuring-bind (name conditions form) (cdr cmd)

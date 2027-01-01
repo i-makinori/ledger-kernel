@@ -26,24 +26,12 @@
 (asdf:load-system :ledger-kernel)
 (in-package :ledger-kernel)
 
-(defun library-file (name)
-  (asdf:system-relative-pathname :ledger-kernel (concatenate 'string "library/hilbert-library/" name)))
-
-(defparameter *base-systems*
-  '("00-fol-language.system" "00-classical-logic.system" "00-equality.system"
-    "00-description.system" "00-connectives.system"
-    "00-peano-arithmetic.system" "00-peano-order.system"))
-(defparameter *base-modules*
-  '("01-propositional-core.ledger" "02-predicate-core.ledger"
-    "03-equality-core.ledger" "04-peano-arithmetic.ledger"
-    "05-classical-logic.ledger" "06-connectives.ledger"))
+(defun hilbert-file (name)
+  (library-file (concatenate 'string "hilbert-library/" name)))
 
 (defun peano-base-ledger ()
-  (let ((l nil))
-    (dolist (f *base-systems*)
-      (setf l (bootstrap-kernel-from-spec-file (library-file f) :ledger l)))
-    (dolist (f *base-modules* l)
-      (setf l (read-ledger-from-file (library-file f) :ledger l)))))
+  "Peano arithmetic without the modules this script generates."
+  (load-files (mapcar #'library-file (butlast (theory-files "peano") 3))))
 
 ;;; --- builder state ------------------------------------------------------
 
@@ -894,7 +882,6 @@ rest. Returns the discharged statement (.to DIS C)."
 
 ")
 
-(enable-derived-entry-memoization)
 (setf *L* (peano-base-ledger))
 (build-arithmetic)
 (let ((arith (reverse *commands*)) order)
@@ -902,8 +889,8 @@ rest. Returns the discharged statement (.to DIS C)."
   (build-order)
   (setf order (reverse *commands*) *commands* nil)
   (build-division)
-  (write-library (library-file "08-arithmetic.ledger") *header-08* arith)
-  (write-library (library-file "09-order.ledger") *header-09* order)
-  (write-library (library-file "10-division.ledger") *header-10* (reverse *commands*))
+  (write-library (hilbert-file "08-arithmetic.ledger") *header-08* arith)
+  (write-library (hilbert-file "09-order.ledger") *header-09* order)
+  (write-library (hilbert-file "10-division.ledger") *header-10* (reverse *commands*))
   (format t "~&Wrote ~D + ~D + ~D commands to 08-arithmetic, 09-order, 10-division~%"
           (length arith) (length order) (length *commands*)))

@@ -15,8 +15,8 @@
     (expect "Attack: (p v0 v1) -- wrong arity -- is not a wff" (judgement? 'wff? '(p v0 v1) ledger) nil)
     (expect "Attack: (p A) -- a wff, not a term, as argument -- is not a wff" (judgement? 'wff? '(p A) ledger) nil)
     (expect "Attack: (s v0) with S undeclared is not a wff" (judgement? 'wff? '(s v0) ledger) nil)
-    (expect "v0 is free in (p v0)" (meta-not-free-in? ledger nil 'v0 '(p v0)) nil)
-    (expect "v0 is not free in (.forall v0 (p v0))" (meta-not-free-in? ledger nil 'v0 '(.forall v0 (p v0))) t)
+    (expect "v0 is free in (p v0)" (meta-not-free-in? nil 'v0 '(p v0)) nil)
+    (expect "v0 is not free in (.forall v0 (p v0))" (meta-not-free-in? nil 'v0 (named->db '(.forall v0 (p v0)) ledger)) t)
     (expect "Attack: declaring P a second time -- must error"
             (handler-case (progn (declare-predicate-schema-symbol ledger 'p 1) :declared)
               (error () :refused))
@@ -151,7 +151,7 @@ the first binding of a symbol wins and every later mismatch is ignored."
   "Soundness of a citation must not depend on MATCH-SCHEMA-ATOMS being
 right: with the matcher replaced by LAX-SCHEMA-MATCH, false citations are
 still rejected by the explicit hypothesis/conclusion comparison plus
-re-verification in TRY-DERIVED-ENTRY / TRY-DEDUCTION-ENTRY. (Removing
+re-verification in CITATION-INSTANCE. (Removing
 that comparison makes these citations succeed with the broken matcher.)"
   (let ((ledger (read-ledger-from-file (library-path "07-quantifier-schemas.ledger") :ledger ledger))
         (orig (symbol-function 'match-schema-atoms)))

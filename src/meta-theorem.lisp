@@ -1,5 +1,4 @@
 ;;;; meta-theorem.lisp -- meta-theorems declared by a .system file
-;;;; Part of the ledger-kernel system (see ledger-kernel.asd).
 
 (in-package :ledger-kernel)
 
@@ -49,27 +48,18 @@ per its :DISCHARGE declaration, or NIL if it has none."
           (and (not (match-fail-p binds))
                (instantiate-with-binds formula-pattern binds)))))))
 
-(defun deduction-case-holds-p (case-name hyp premises extras conclusion ledger open-hyps)
-  "T iff some DEDUCTION-CASE entry named CASE-NAME matches (@VDASH HYP P)
-for each P in PREMISES, EXTRAS against its extra patterns and
-(@VDASH HYP CONCLUSION), with its conditions holding. On success the
-further values are the bindings and the case's proof template (or NIL)."
-  (let ((premise-sequents (mapcar (lambda (p) (list '@vdash hyp p)) premises))
-        (conclusion-sequent (list '@vdash hyp conclusion)))
-    (dolist (entry (entries-of-kind 'deduction-case ledger) nil)
-      (destructuring-bind (name conditions form &optional template) (entry-payload entry)
-        (when (eq name case-name)
-          (destructuring-bind (premise-pats extra-pats arrow concl-pat) form
-            (declare (ignore arrow))
-            (when (and (= (length premise-pats) (length premise-sequents))
-                       (= (length extra-pats) (length extras)))
-              (let* ((b0 (seed-fresh nil premise-sequents extras conclusion-sequent))
-                     (b1 (match-templates-seq premise-pats premise-sequents b0))
-                     (b2 (match-templates-seq extra-pats extras b1))
-                     (b3 (match-template concl-pat conclusion-sequent b2)))
-                (when (and (not (match-fail-p b3))
-                           (nth-value 1 (check-conditions conditions b3 ledger nil open-hyps)))
-                  (return (values t b3 template)))))))))))
+(defun apply-deduction-case (name hyp premises extras conclusion ledger open-hyps)
+  "Apply the first deduction case NAME that yields (@VDASH HYP CONCLUSION)
+from (@VDASH HYP P) for each P in PREMISES, and EXTRAS: (VALUES bindings
+proof-template), or NIL if none does. The template is NIL if the case has
+none."
+  (flet ((sequent (formula) (list '@vdash hyp formula)))
+    (let ((next (next-fresh-index hyp premises extras conclusion)))
+      (dolist (e (entries-named name '(deduction-case) ledger))
+        (let ((binds (apply-rule e (mapcar #'sequent premises) extras (sequent conclusion)
+                                 ledger open-hyps next)))
+          (when binds
+            (return (values binds (fourth (entry-payload e))))))))))
 
 ;;; --- Proof templates: turning a discharge into a real proof ---------------
 ;;;

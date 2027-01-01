@@ -56,11 +56,11 @@
   (let* ((l1 (check-and-extend ledger 'th 'th-db-a '((0 (.forall v0 (.eq v0 v0)) :hyp nil))))
          (l2 (check-and-extend l1 'th 'th-db-b '((0 (.forall v5 (.eq v5 v5)) :hyp nil)))))
     (expect "two theorems differing only in bound names have EQUAL payloads (up to the name)"
-            (equal (second (entry-payload (car (last (treap-values-below (ledger-all l1) nil)))))
-                   (second (entry-payload (car (last (treap-values-below (ledger-all l2) nil))))))
+            (equal (second (entry-payload (car (last (ledger-entries l1)))))
+                   (second (entry-payload (car (last (ledger-entries l2))))))
             t)
     (expect "... while each keeps its own text for display and saving"
-            (equal (second (entry-source-payload (car (last (treap-values-below (ledger-all l2) nil)))))
+            (equal (second (entry-source-payload (car (last (ledger-entries l2)))))
                    '((0 (.forall v5 (.eq v5 v5)) :hyp nil)))
             t)
     (expect "a theorem stated with v0 is cited at an alpha-variant written with v2"
@@ -96,9 +96,9 @@ bound variable are now accepted as they are."
                          ledger)
           nil)
   (expect "@subst-ok? still detects a term that is not locally closed"
-          (meta-subst-ok? ledger nil 'v0 '(:bv 0) '(.eq v0 v1)) nil)
+          (meta-subst-ok? nil 'v0 '(:bv 0) '(.eq v0 v1)) nil)
   (expect "@subst-ok? holds for kernel-form arguments"
-          (meta-subst-ok? ledger nil 'v0 'v2 '(.forall (.eq (:bv 0) v0))) t)
+          (meta-subst-ok? nil 'v0 'v2 '(.forall (.eq (:bv 0) v0))) t)
   (expect "Gen by v0 on A may be written forall v3 A (alpha-equivalent)"
           (check-k-proof '((0 A :hyp nil) (1 (.forall v3 A) :ir (gen 0 v0))) ledger)
           t)

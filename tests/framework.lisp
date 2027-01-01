@@ -27,33 +27,40 @@ generalized booleans. Returns T on pass, NIL on failure."
     (format t "[~:[FAIL~;pass~]] ~A~%" ok label)
     ok))
 
-(defun library-path (name)
-  "Absolute pathname of NAME inside this system's library/hilbert-library/
-directory, so the tests do not depend on the current working directory."
-  (asdf:system-relative-pathname :ledger-kernel
-                                 (concatenate 'string "library/hilbert-library/" name)))
+(defun call-with-tally (title thunk)
+  "Run THUNK, tallying its EXPECTs; print a summary under TITLE and return
+T if every check passed (second value: the list (PASSED FAILED))."
+  (let ((*expect-results* (cons 0 0)))
+    (funcall thunk)
+    (destructuring-bind (passed . failed) *expect-results*
+      (format t "~%~D/~D ~A passed~:[, ~D FAILED~;~*~].~%"
+              passed (+ passed failed) title (zerop failed) failed)
+      (values (zerop failed) (list passed failed)))))
 
-(defparameter *base-system-files*
-  '("00-fol-language.system" "00-classical-logic.system"
-    "00-equality.system" "00-description.system")
-  "The standard base system, layer by layer: language, logic, equality,
-descriptions (library/hilbert-library/).")
+(defun library-path (name)
+  "The file NAME of library/hilbert-library/."
+  (library-file (concatenate 'string "hilbert-library/" name)))
+
+(defun zf-library-path (name)
+  "The file NAME of library/zf-library/."
+  (library-file (concatenate 'string "zf-library/" name)))
+
+(defun with-modules (ledger &rest names)
+  "LEDGER extended by the files NAMES of library/hilbert-library/."
+  (load-files (mapcar #'library-path names) ledger))
+
+(defun base-system-files ()
+  "Language, logic, equality, descriptions: the foundation without the
+defined connectives."
+  (mapcar #'library-file (butlast *foundation-systems*)))
 
 (defun base-system-spec ()
-  "The directives of *BASE-SYSTEM-FILES*, in loading order."
-  (loop for f in *base-system-files*
-        append (read-system-spec-from-file (library-path f))))
-
-(defun base-system-ledger ()
-  "A fresh ledger with *BASE-SYSTEM-FILES* loaded."
-  (reduce (lambda (l f) (bootstrap-kernel-from-spec-file (library-path f) :ledger l))
-          *base-system-files* :initial-value nil))
+  "The directives of BASE-SYSTEM-FILES, in loading order."
+  (mapcan #'read-system-spec-from-file (base-system-files)))
 
 (defun fol-kernel (&key arithmetic)
-  "A fresh ledger holding classical first-order logic with equality, loaded
-from *BASE-SYSTEM-FILES* (and, with ARITHMETIC, 00-peano-arithmetic.system
-on top). Seed vocabulary: atomic symbols A-H, variables v0-v5."
-  (let ((ledger (base-system-ledger)))
-    (if arithmetic
-        (bootstrap-kernel-from-spec-file (library-path "00-peano-arithmetic.system") :ledger ledger)
-        ledger)))
+  "A fresh ledger holding classical first-order logic with equality and,
+with ARITHMETIC, 00-peano-arithmetic.system on top. Seed vocabulary: atomic
+symbols A-H, variables v0-v5."
+  (let ((ledger (load-files (base-system-files))))
+    (if arithmetic (with-modules ledger "00-peano-arithmetic.system") ledger)))

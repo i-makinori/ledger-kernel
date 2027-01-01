@@ -1,36 +1,35 @@
-;;;; pattern.lisp -- pattern matching and instantiation
+;;;; pattern.lisp -- matching a rule's pattern against a formula
 
 (in-package :ledger-kernel)
 
 ;;; Pattern variables are symbols named ?... (?A, ?x). Matching returns an
 ;;; alist of (pat-var . value) or the sentinel +FAIL+; NIL cannot signal
-;;; failure because it is the valid "matched, no bindings" result.
+;;; failure because it is the valid "matched, no bindings" result. The
+;;; binding :NEXT-FRESH holds the number of the next fresh variable: each
+;;; opening of a binder takes one. The caller starts it above every %n in
+;;; play, so the choice depends only on the input, and a re-check repeats it.
 
 (defconstant +fail+ '+fail+)
 
+(declaim (inline match-fail-p lookup-binding))
 (defun match-fail-p (x) (eq x +fail+))
-
-(defun pat-var-p (x)
-  "T iff X is a pattern variable (a symbol named ?...)."
-  (and (symbolp x)
-       (> (length (symbol-name x)) 1)
-       (char= (char (symbol-name x) 0) #\?)))
 
 (defun lookup-binding (var binds)
   (assoc var binds :test #'eq))
 
-(defun template-free-pattern-vars (pat)
-  "All pattern variables occurring anywhere in PAT."
-  (cond ((pat-var-p pat) (list pat))
-        ((consp pat) (union (template-free-pattern-vars (car pat))
-                             (template-free-pattern-vars (cdr pat))
-                             :test #'eq))
-        (t nil)))
+(defun fresh-binds (next)
+  "Empty bindings whose first fresh variable is %NEXT."
+  (list (cons :next-fresh next)))
 
-(defun meta-constructor-p (sym)
-  "Entry (@name . function) for a meta-constructor SYM (a meta-form that
-computes a value, like @subst), or NIL."
-  (assoc sym (meta-constructors-table) :test #'eq))
+(defun next-fresh (binds &rest trees)
+  "The number of the next fresh variable: what BINDS says, or else the
+first above everything in BINDS and TREES."
+  (or (cdr (lookup-binding :next-fresh binds))
+      (apply #'next-fresh-index binds trees)))
+
+(defun pattern-binder-p (pat)
+  "T iff PAT is a binder over a pattern variable, (Q ?x P)."
+  (and (named-binder-p pat) (pat-var-p (second pat))))
 
 (defun instantiate-with-binds (pat binds)
   "Replace bound pattern variables in PAT; unbound ones are left as-is.
@@ -40,185 +39,90 @@ kernel binder (Q (DB-CLOSE P' v)) -- e.g. IOTA's (.iota ?x ?A)."
     ((pat-var-p pat)
      (let ((b (lookup-binding pat binds)))
        (if b (cdr b) pat)))
+    ((atom pat) pat)
     ((pattern-binder-p pat)
-     (let ((b (lookup-binding (second pat) binds)))
-       (if (and b (cdr b) (symbolp (cdr b)))
-           (list (first pat) (db-close (instantiate-with-binds (third pat) binds) (cdr b)))
-           (cons (first pat) (instantiate-with-binds (cdr pat) binds)))))
+     (let ((v (cdr (lookup-binding (second pat) binds))))
+       (if (and v (symbolp v))
+           (list (first pat) (db-close (instantiate-with-binds (third pat) binds) v))
+           (recons pat (first pat) (instantiate-with-binds (cdr pat) binds)))))
     ((named-binder-p pat) (instantiate-with-binds (pattern->db pat) binds))
-    ((consp pat)
-     (cons (instantiate-with-binds (car pat) binds)
-           (instantiate-with-binds (cdr pat) binds)))
-    (t pat)))
+    (t (recons pat (instantiate-with-binds (car pat) binds)
+               (instantiate-with-binds (cdr pat) binds)))))
 
-;;; --- Fresh variables in bindings ---------------------------------------
-;;;
-;;; Opening a binder needs a variable that occurs nowhere else in the rule
-;;; application (debruijn.lisp). The first one is chosen above every %n in
-;;; the inputs; the caller records that in the bindings under the key
-;;; :NEXT-FRESH (SEED-FRESH), and each opening takes the next one. The
-;;; choice depends only on the inputs, so a re-check repeats it exactly.
+(defun expand-meta-constructors (form binds)
+  "FORM with each meta-constructor call, e.g. (@subst ?x ?t ?A), replaced
+by its value, its arguments instantiated under BINDS."
+  (cond
+    ((atom form) form)
+    ((meta-constructor (car form))
+     (apply (meta-constructor (car form))
+            (mapcar (lambda (a) (instantiate-with-binds a binds)) (cdr form))))
+    (t (recons form (expand-meta-constructors (car form) binds)
+               (expand-meta-constructors (cdr form) binds)))))
 
-(defun seed-fresh (binds &rest trees)
-  "BINDS with :NEXT-FRESH set above every %n in TREES and in BINDS."
-  (acons :next-fresh (apply #'next-fresh-index binds trees) binds))
+(defun match-template (pat expr &optional (binds nil) inside-binder)
+  "Match PAT against the locally closed EXPR, extending BINDS; returns
+bindings or +FAIL+. A repeated pattern variable must match EQUAL values.
 
-(defun take-fresh (binds &rest trees)
-  "(VALUES v new-binds): the next fresh variable and BINDS advanced past
-it. Without a seed, falls back to what TREES and BINDS contain."
-  (let ((n (or (cdr (assoc :next-fresh binds))
-               (apply #'next-fresh-index binds trees))))
-    (values (fresh-var n) (acons :next-fresh (1+ n) binds))))
-
-(defun pattern-binder-p (pat)
-  "T iff PAT is a binder over a pattern variable, (Q ?x P)."
-  (and (named-binder-p pat) (pat-var-p (second pat))))
-
-(defun match-template (pat expr &optional (binds nil))
-  "Match PAT against EXPR, extending BINDS; returns bindings or +FAIL+.
-A repeated pattern variable must match EQUAL values, and a pattern
-variable only ever binds a locally closed value (never a bare index).
-An embedded meta-constructor call, e.g. (@subst ?x ?t ?A), is evaluated
-and its value matched; if any argument is still unbound at that point
-(matching is left to right) the match fails rather than solving for it,
-so such arguments must be supplied up front (e.g. an axiom's extra
-arguments).
+A meta-constructor call in PAT, e.g. (@subst ?x ?t ?A), is computed and
+its value matched; if an argument is still unbound at that point (matching
+is left to right) the match fails rather than solving for it.
 
 A pattern binder (Q ?x P) matches a kernel binder (Q BODY) by opening
-BODY: if ?x is already bound to a variable v (Gen's x), v must not occur
-in BODY and P is matched against BODY opened with v; otherwise ?x is
-bound to a fresh variable (TAKE-FRESH) and BODY is opened with that."
+BODY. If ?x is already bound to a variable v (Gen's x), v must not occur
+in BODY and BODY is opened with v; otherwise ?x is bound to a fresh
+variable and BODY is opened with that.
+
+A pattern variable only ever binds a locally closed value. Every part of
+EXPR is one, except the inside of a binder reached without opening it;
+INSIDE-BINDER says that we are there, and only then is it checked."
   (cond
     ((match-fail-p binds) +fail+)
     ((pat-var-p pat)
      (let ((existing (lookup-binding pat binds)))
        (cond (existing (if (equal (cdr existing) expr) binds +fail+))
-             ((or (atom expr) (locally-closed-p expr)) (cons (cons pat expr) binds))
-             (t +fail+))))
+             ((and inside-binder (not (locally-closed-p expr))) +fail+)
+             (t (acons pat expr binds)))))
     ((atom pat) (if (equal pat expr) binds +fail+))
     ((pattern-binder-p pat)
      (if (and (db-binder-p expr) (eq (first pat) (first expr)))
-         (let* ((x (second pat))
-                (body (second expr))
-                (existing (lookup-binding x binds)))
-           (if existing
-               (let ((v (cdr existing)))
-                 (if (and v (symbolp v) (not (occurs-symbol-p v body)))
-                     (match-template (third pat) (db-open body v) binds)
-                     +fail+))
-               (multiple-value-bind (f b1) (take-fresh binds expr)
-                 (match-template (third pat) (db-open body f) (cons (cons x f) b1)))))
+         (match-pattern-binder pat expr binds inside-binder)
          +fail+))
-    ;; A binder over a concrete variable, e.g. in a defining axiom:
-    ;; convert it and match structurally.
-    ((named-binder-p pat) (match-template (pattern->db pat) expr binds))
-    ((meta-constructor-p (car pat))
-     (let ((inst-args (mapcar (lambda (a) (instantiate-with-binds a binds)) (cdr pat))))
-       (if (some #'template-free-pattern-vars inst-args)
+    ;; A binder over a concrete variable: convert it, match structurally.
+    ((named-binder-p pat) (match-template (pattern->db pat) expr binds inside-binder))
+    ((meta-constructor (car pat))
+     (let ((args (mapcar (lambda (a) (instantiate-with-binds a binds)) (cdr pat))))
+       (if (some-leaf #'pat-var-p args)
            +fail+
-           (let ((value (apply (cdr (meta-constructor-p (car pat))) inst-args)))
-             (match-template value expr binds)))))
+           (match-template (apply (meta-constructor (car pat)) args) expr binds inside-binder))))
     ((consp expr)
-     (let ((b1 (match-template (car pat) (car expr) binds)))
-       (if (match-fail-p b1) +fail+
-           (match-template (cdr pat) (cdr expr) b1))))
+     (let ((inside-binder (or inside-binder (db-binder-p expr))))
+       (match-template (cdr pat) (cdr expr)
+                       (match-template (car pat) (car expr) binds inside-binder)
+                       inside-binder)))
     (t +fail+)))
 
-;;; A predicate schema symbol P is bound to a lambda binding
-;;; (:LAMBDA (x1 ... xn) BODY); (P t1 ... tn) instantiates to BODY with
-;;; t1..tn substituted simultaneously for x1..xn (SCHEMA-BETA). Stored
-;;; proofs are in kernel form, so BODY has no named binders to capture
-;;; with; and an instantiated proof is re-verified in full anyway
-;;; (TRY-DERIVED-ENTRY).
+(defun match-pattern-binder (pat expr binds inside-binder)
+  "MATCH-TEMPLATE for (Q ?x P) against the kernel binder EXPR of the same Q."
+  (destructuring-bind (x p) (cdr pat)
+    (let ((body (second expr))
+          (existing (lookup-binding x binds)))
+      (if existing
+          (let ((v (cdr existing)))
+            (if (and v (symbolp v) (not (occurs-symbol-p v body)))
+                (match-template p (db-open body v) binds inside-binder)
+                +fail+))
+          (let* ((n (next-fresh binds expr))
+                 (v (fresh-var n)))
+            (match-template p (db-open body v)
+                            (list* (cons x v) (cons :next-fresh (1+ n)) binds)
+                            inside-binder))))))
 
-(defun lambda-binding-p (x)
-  "T iff X has the shape (:LAMBDA params body)."
-  (and (consp x) (eq (car x) :lambda) (= (length x) 3) (listp (second x))))
-
-(defun schema-beta (lam args)
-  "Beta-reduce lambda binding LAM applied to ARGS; NIL on arity mismatch."
-  (destructuring-bind (params body) (cdr lam)
-    (and (= (length params) (length args))
-         (substitute-wff-multi params args body))))
-
-(defun distinct-variables-p (xs ledger)
-  "T iff XS are pairwise distinct declared variables."
-  (and (every (lambda (x) (and (symbolp x) (variable-p x ledger))) xs)
-       (= (length xs) (length (remove-duplicates xs :test #'eq)))))
-
-(defun match-schema-atoms (pat expr ledger &optional (binds nil))
-  "Like MATCH-TEMPLATE, for a derived entry's stored schema: the pattern
-variables are the declared atomic-wff symbols (A, B, ...) and predicate
-schema symbols. Declared object variables are matched literally.
-Both sides are kernel forms; a binder on both sides is opened with the
-same fresh variable, so a schema under it sees a variable, not an index:
-(P (:bv 0)) against (.in (:bv 0) v1) becomes (P %n) against (.in %n v1).
-An atomic symbol can therefore never capture a bound variable: its value
-would contain %n, which the instantiated proof cannot turn back into the
-binder, and the final comparison fails. Dependence on a bound variable is
-written with a predicate schema and its argument, P(x)."
+(defun match-templates (pats vals binds)
+  "MATCH-TEMPLATE each of PATS against the same-position VALS, threading
+BINDS. +FAIL+ on any mismatch or a length difference."
   (cond
     ((match-fail-p binds) +fail+)
-    ((and (symbolp pat) (atomic-wff-symbol-p pat ledger))
-     (let ((existing (lookup-binding pat binds)))
-       (cond (existing (if (equal (cdr existing) expr) binds +fail+))
-             ((locally-closed-p expr) (cons (cons pat expr) binds))
-             (t +fail+))))
-    ((db-binder-p pat)
-     (if (and (db-binder-p expr) (eq (first pat) (first expr)))
-         (multiple-value-bind (f b1) (take-fresh binds pat expr)
-           (match-schema-atoms (db-open (second pat) f) (db-open (second expr) f) ledger b1))
-         +fail+))
-    ;; (P t1 ... tn), P a predicate schema. If P is bound, its beta
-    ;; instance must equal EXPR. If unbound, bind P := (lambda (t1..tn)
-    ;; EXPR) only when the ti are distinct variables (then the solution is
-    ;; unique); otherwise fail, and the citation must give P via :INST.
-    ((and (consp pat) (predicate-schema-arity (car pat) ledger))
-     (let ((existing (lookup-binding (car pat) binds))
-           (args (instantiate-schema-atoms (cdr pat) binds)))
-       (cond
-         ((/= (length args) (predicate-schema-arity (car pat) ledger)) +fail+)
-         ((not (locally-closed-p expr)) +fail+)
-         (existing
-          (if (and (lambda-binding-p (cdr existing))
-                   (equal (schema-beta (cdr existing) args) expr))
-              binds
-              +fail+))
-         ((distinct-variables-p args ledger)
-          (cons (cons (car pat) (list :lambda args expr)) binds))
-         (t +fail+))))
-    ((and (consp pat) (consp expr))
-     (let ((b1 (match-schema-atoms (car pat) (car expr) ledger binds)))
-       (if (match-fail-p b1) +fail+
-           (match-schema-atoms (cdr pat) (cdr expr) ledger b1))))
-    ((and (null pat) (null expr)) binds)
-    ((equal pat expr) binds)
-    (t +fail+)))
-
-(defun instantiate-schema-atoms (template binds &optional next)
-  "Instantiate TEMPLATE under BINDS from MATCH-SCHEMA-ATOMS, beta-reducing
-predicate-schema applications. Unbound schema symbols are left as-is.
-A binder is opened with a fresh variable (numbered from NEXT, by default
-BINDS' :NEXT-FRESH), instantiated inside, and closed again, so the terms
-substituted for a schema's arguments are always locally closed."
-  (let ((next (or next
-                  (cdr (assoc :next-fresh binds))
-                  (next-fresh-index template binds))))
-    (labels ((inst (x)
-               (cond
-                 ((and (symbolp x) x (not (keywordp x)) (lookup-binding x binds))
-                  (cdr (lookup-binding x binds)))
-                 ((db-binder-p x)
-                  (let ((g (fresh-var next)))
-                    (list (first x)
-                          (db-close (instantiate-schema-atoms (db-open (second x) g) binds (1+ next)) g))))
-                 ;; (P t1 ... tn), P bound to a lambda: instantiate args, beta-reduce.
-                 ((and (consp x) (symbolp (car x))
-                       (let ((b (lookup-binding (car x) binds)))
-                         (and b (lambda-binding-p (cdr b)))))
-                  (let ((args (mapcar #'inst (cdr x))))
-                    (or (schema-beta (cdr (lookup-binding (car x) binds)) args)
-                        x)))
-                 ((consp x) (cons (inst (car x)) (inst (cdr x))))
-                 (t x))))
-      (inst template))))
+    ((and (null pats) (null vals)) binds)
+    ((or (null pats) (null vals)) +fail+)
+    (t (match-templates (cdr pats) (cdr vals) (match-template (car pats) (car vals) binds)))))

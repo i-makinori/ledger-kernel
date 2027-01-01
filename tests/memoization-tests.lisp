@@ -3,22 +3,9 @@
 
 (in-package :ledger-kernel)
 
-;;; ---------------------------------------------------------------------
-;;; 17. Differential check for the DERIVED-entry memoization
-;;;     layer (see the "Optional memoization" subsection right before
-;;;     TRY-DERIVED-ENTRY, Section 6)
-;;; ---------------------------------------------------------------------
-;;;
-;;; Confirms VERIFY-DERIVED-INSTANTIATION's cache changes no verdict --
-;;; only how fast it's reached -- on exactly the pathological citation
-;;; pattern that motivated it: a "doubling chain" of TH entries, each of
-;;; whose 2-line proof cites the previous THEOREM twice (redundantly),
-;;; which costs 2^depth work to verify without memoization even though
-;;; every formula involved is purely propositional (.to A (.to B A)) via
-;;; a single axiom, with no quantifiers and no side conditions anywhere
-;;; -- demonstrating that the re-verification cost this section addresses
-;;; comes from DERIVED-entry citation, not from side-condition checking
-;;; (see the README's discussion of this distinction).
+;;; Citing a theorem re-verifies its proof, so nested citations can cost
+;;; exponential time without a cache. These tests check that the cache
+;;; changes how fast a verdict is reached and never the verdict.
 
 (defun build-doubling-chain (n &optional (prefix "THDBL"))
   "N TH entries T_0..T_(n-1), all proving (.to A (.to B A)) via axiom
@@ -37,44 +24,21 @@ with no memoization."
                                             (list 1 concl :th (list prev))))))
     ledger))
 
+(defun doubling-goal (n)
+  "A proof citing the last entry of a doubling chain of length N."
+  `((0 (.to A (.to B A)) :th (,(intern (format nil "THDBL~D" (1- n)))))))
+
 (defun test-derived-entry-memoization ()
-  "Builds the doubling chain at a depth deep enough to matter but
-shallow enough that a memoization-OFF run still finishes in a self-
-test's time budget, checks it both ways, and confirms IDENTICAL verdicts
--- the cache changes nothing about what is accepted. Then pushes
-memoization ON alone to a depth (2^60 worth of naive work) that would be
-entirely infeasible without it, to demonstrate the actual point."
-  (disable-derived-entry-memoization)
-  (let* ((depth 16)
-         (ledger (build-doubling-chain depth))
-         (goal (list (list 0 '(.to A (.to B A)) :th (list (intern (format nil "THDBL~D" (1- depth)))))))
-         (t0 (get-internal-real-time))
-         (verdict-off (check-k-proof goal ledger))
-         (t1 (get-internal-real-time)))
-    (format t "  [memo off] doubling-chain depth ~D: ~A in ~,3Fs~%"
-            depth verdict-off (/ (- t1 t0) (float internal-time-units-per-second)))
-    (enable-derived-entry-memoization)
-    (let* ((ledger2 (build-doubling-chain depth "THDBL2"))
-           (goal2 (list (list 0 '(.to A (.to B A)) :th (list (intern (format nil "THDBL2~D" (1- depth)))))))
-           (t2 (get-internal-real-time))
-           (verdict-on (check-k-proof goal2 ledger2))
-           (t3 (get-internal-real-time)))
-      (format t "  [memo on ] doubling-chain depth ~D: ~A in ~,3Fs~%"
-              depth verdict-on (/ (- t3 t2) (float internal-time-units-per-second)))
-      (expect "memoization changes no verdict: same doubling-chain, on vs off"
-              (eq verdict-off verdict-on) t)
-      (expect "memoization ON: the doubling-chain checks out (T)" verdict-on t))
-    (reset-derived-entry-memoization)
-    (let* ((deep 60)
-           (ledger3 (build-doubling-chain deep "THDBL3"))
-           (goal3 (list (list 0 '(.to A (.to B A)) :th (list (intern (format nil "THDBL3~D" (1- deep)))))))
-           (t4 (get-internal-real-time))
-           (verdict-deep (check-k-proof goal3 ledger3))
-           (t5 (get-internal-real-time)))
-      (format t "  [memo on ] doubling-chain depth ~D (2^~D work if unmemoized): ~A in ~,3Fs~%"
-              deep deep verdict-deep (/ (- t5 t4) (float internal-time-units-per-second)))
-      (expect "memoization ON: a depth utterly infeasible without it still checks out (T)" verdict-deep t))
-    (disable-derived-entry-memoization)))
+  "A chain shallow enough to check without the cache gives the same verdict
+both ways; one of 2^60 naive steps is checked with it."
+  (let ((ledger (build-doubling-chain 16)))
+    (expect "memoization changes no verdict: same doubling-chain, on vs off"
+            (eq (check-k-proof (doubling-goal 16) ledger)
+                (let ((*memoize-citations* nil)) (check-k-proof (doubling-goal 16) ledger)))
+            t))
+  (expect "memoization ON: a depth utterly infeasible without it still checks out (T)"
+          (check-k-proof (doubling-goal 60) (build-doubling-chain 60)) t)
+  (expect "no cache outlives the check it was made for" *verdicts* nil))
 
 (defun test-memoization-across-vocabulary-branches ()
   "Two ledgers share TH-IDENTITY but declare KK differently afterwards:
@@ -84,14 +48,11 @@ verdict cached in one branch must not be reused in the other."
          (as-var (declare-variable-symbol base 'kk))
          (as-atom (declare-atomic-wff-symbol base 'kk))
          (line '((0 (.to (.eq kk kk) (.eq kk kk)) :th-ded (th-identity)))))
-    (enable-derived-entry-memoization)
-    (unwind-protect
-         (progn
-           (expect "memoized: the citation holds where kk is a variable"
-                   (check-k-proof line as-var) t)
-           (expect "Attack: ... and that cached verdict is not reused where kk is an atomic wff"
-                   (check-k-proof line as-atom) nil))
-      (disable-derived-entry-memoization))))
+    (with-verdict-cache ()
+      (expect "memoized: the citation holds where kk is a variable"
+              (check-k-proof line as-var) t)
+      (expect "Attack: ... and that cached verdict is not reused where kk is an atomic wff"
+              (check-k-proof line as-atom) nil))))
 
 (defun test-memoization-policy ()
   "Only entries free of side conditions are memoized; one that is not is
@@ -102,9 +63,7 @@ still coming from the cache."
                                                 (1 (.forall v0 (.to A (.to B A))) :ir (Gen 0 v0)))))
          (l (check-and-extend l 'th 'memo-iii1 '((0 (.to (.forall v0 (.eq v0 v0)) (.eq v1 v1)) :axiom (III.1 v1)))))
          (l (check-and-extend-by-deduction-direct l 'memo-ded 'a '((0 a :hyp nil))))
-         (free (lambda (name) (entry-side-condition-free-p
-                               (car (treap-values-below (alist-get (ledger-by-derived-name l) name) nil))
-                               l))))
+         (free (lambda (name) (entry-memoizable (first (derived-entries name l))))))
     (expect "a theorem from II.1 and MP alone is free of side conditions"
             (funcall free 'memo-free) t)
     (expect "a TH-DED through :assumption alone is free of side conditions"
@@ -113,27 +72,22 @@ still coming from the cache."
             (funcall free 'memo-gen) nil)
     (expect "a theorem using III.1 (t substitutable for x) is not"
             (funcall free 'memo-iii1) nil)
-    (let ((*derived-verify-cache* (make-hash-table :test #'equal))
-          (goal '((0 (.forall v0 (.to A (.to B A))) :th (memo-gen)))))
-      (expect "citing it with the cache on: accepted"
-              (check-k-proof goal l) t)
-      (let ((cached (loop for k being the hash-keys of *derived-verify-cache*
-                          collect (first (entry-payload (car k))))))
-        (expect "... its side-condition-free part, MEMO-FREE, was cached"
-                (and (member 'memo-free cached) t) t)
-        (expect "... but MEMO-GEN itself, with its Gen, was not: it is re-verified each time"
-                (member 'memo-gen cached) nil))
-      (let ((*derived-verify-cache* nil))
+    (let ((goal '((0 (.forall v0 (.to A (.to B A))) :th (memo-gen)))))
+      (with-verdict-cache ()
+        (expect "citing it with the cache on: accepted" (check-k-proof goal l) t)
+        (let ((cached (loop for key being the hash-keys of *verdicts*
+                            collect (entry-rule-name (find-if #'entry-p key)))))
+          (expect "... its side-condition-free part, MEMO-FREE, was cached"
+                  (member 'memo-free cached) t)
+          (expect "... but MEMO-GEN itself, with its Gen, was not: it is re-verified each time"
+                  (member 'memo-gen cached) nil)))
+      (let ((*memoize-citations* nil))
         (expect "... and the verdict is the same with the cache off"
                 (check-k-proof goal l) t)))))
 
 (defun run-derived-entry-memoization-self-tests ()
-  "As RUN-SELF-TESTS, but exercising the memoization layer -- Section 17.
-The tests switch memoization on and off; they do so under a binding of
-*DERIVED-VERIFY-CACHE*, so whatever runs after them sees the setting it
-had before."
-  (let ((*derived-verify-cache* *derived-verify-cache*))
-    (test-derived-entry-memoization)
-    (test-memoization-across-vocabulary-branches)
-    (test-memoization-policy))
+  "The verdict cache (memoization.lisp)."
+  (test-derived-entry-memoization)
+  (test-memoization-across-vocabulary-branches)
+  (test-memoization-policy)
   (format t "~%Derived-entry memoization self-tests complete.~%"))

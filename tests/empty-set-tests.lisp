@@ -4,17 +4,11 @@
 
 (in-package :ledger-kernel)
 
-(defun zf-library-path (name)
-  (asdf:system-relative-pathname :ledger-kernel (concatenate 'string "library/zf-library/" name)))
-
 (defun zf-logic-ledger ()
   "ZF-LEDGER (the three .system files) + hilbert-library 01/02/03/05/06:
 everything 01-empty-set.ledger is loaded on top of."
-  (reduce (lambda (l f) (read-ledger-from-file (library-path f) :ledger l))
-          '("01-propositional-core.ledger" "02-predicate-core.ledger"
-            "03-equality-core.ledger" "05-classical-logic.ledger"
-            "06-connectives.ledger")
-          :initial-value (zf-ledger)))
+  (with-modules (zf-ledger) "01-propositional-core.ledger" "02-predicate-core.ledger"
+    "03-equality-core.ledger" "05-classical-logic.ledger" "06-connectives.ledger"))
 
 (defun test-empty-set-library (ledger)
   "Loads 01-empty-set.ledger and checks its theorems and the definition

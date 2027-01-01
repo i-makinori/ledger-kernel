@@ -25,32 +25,29 @@
     (write-string text out))
   path)
 
-(defun encode-json-string (data)
-  (with-output-to-string (out) (yason:encode data out)))
+(defun read-web-file (name)
+  (uiop:read-file-string (web-file name) :external-format :utf-8))
 
 (defun static-world-data (world)
   "Everything the UI asks about WORLD: the entry list and each entry."
-  (let ((details (make-hash-table :test #'equal)))
-    (dolist (e (world-entries world))
-      (setf (gethash (princ-to-string (entry-k e)) details)
-            (api-entry (world-id world) (entry-k e))))
-    (json-obj "entries" (api-entries (world-id world))
-              "entry" details)))
+  (json-obj "entries" (api-entries world)
+            "entry" (apply #'json-obj
+                           (loop for e in (ledger-entries (world-ledger world))
+                                 append (list (princ-to-string (entry-k e))
+                                              (api-entry world (entry-k e)))))))
+
+(defun replace-once (html old new)
+  "HTML with the first occurrence of OLD replaced by NEW."
+  (let ((pos (or (search old html) (error "~S not found in index.html." old))))
+    (concatenate 'string (subseq html 0 pos) new (subseq html (+ pos (length old))))))
 
 (defun static-index-html ()
   "web/static/index.html, rewritten for a site served from its own folder:
 relative asset paths, and the data loaded before the app."
-  (let ((html (uiop:read-file-string (merge-pathnames "index.html" (web-static-directory))
-                                     :external-format :utf-8)))
-    (flet ((replace-once (old new)
-             (let ((pos (search old html)))
-               (unless pos (error "static-index-html: ~S not found in index.html." old))
-               (setf html (concatenate 'string (subseq html 0 pos) new
-                                       (subseq html (+ pos (length old))))))))
-      (replace-once "href=\"/static/style.css\"" "href=\"style.css\"")
-      (replace-once "<script src=\"/static/app.js\"></script>"
-                    (format nil "<script src=\"data/worlds.js\"></script>~%<script src=\"app.js\"></script>")))
-    html))
+  (replace-once
+   (replace-once (read-web-file "index.html") "href=\"/static/style.css\"" "href=\"style.css\"")
+   "<script src=\"/static/app.js\"></script>"
+   (format nil "<script src=\"data/worlds.js\"></script>~%<script src=\"app.js\"></script>")))
 
 (defun iso-timestamp ()
   (multiple-value-bind (s mi h d mo y) (decode-universal-time (get-universal-time) 0)
@@ -64,29 +61,27 @@ relative asset paths, and the data loaded before the app."
                                 :output '(:string :stripped t) :ignore-error-status t)))
      (and (plusp (length out)) (every #'alphanumericp out) out))))
 
-(defun export-static-site (directory)
+(defun static-site-files (worlds)
+  "The site as a list of (RELATIVE-PATH . TEXT)."
+  (list* (cons "index.html" (static-index-html))
+         (cons "app.js" (read-web-file "app.js"))
+         (cons "style.css" (read-web-file "style.css"))
+         (cons "data/worlds.js"
+               (format nil "window.LEDGER_STATIC = ~A;~%"
+                       (encode-json-string (json-obj "worlds" (api-worlds worlds)
+                                                     "generated" (iso-timestamp)
+                                                     "revision" (git-revision)
+                                                     "data" (json-obj)))))
+         (loop for w in worlds
+               collect (cons (format nil "data/~A.js" (world-id w))
+                             (format nil "window.LEDGER_STATIC.data[~A] = ~A;~%"
+                                     (encode-json-string (world-id w))
+                                     (encode-json-string (static-world-data w)))))))
+
+(defun export-static-site (directory &optional (worlds (load-worlds)))
   "Write the static site into DIRECTORY (created if needed; existing files
 of the same names are replaced). Returns DIRECTORY."
   (let ((dir (uiop:ensure-directory-pathname directory)))
-    (unless *worlds*
-      (format t "~&Loading worlds (every proof is re-verified)...~%")
-      (load-worlds))
-    (write-text-file (merge-pathnames "index.html" dir) (static-index-html))
-    (dolist (file '("app.js" "style.css"))
-      (write-text-file (merge-pathnames file dir)
-                       (uiop:read-file-string (merge-pathnames file (web-static-directory))
-                                              :external-format :utf-8)))
-    (write-text-file (merge-pathnames "data/worlds.js" dir)
-                     (format nil "window.LEDGER_STATIC = ~A;~%"
-                             (encode-json-string
-                              (json-obj "worlds" (api-worlds)
-                                        "generated" (iso-timestamp)
-                                        "revision" (or (git-revision) nil)
-                                        "data" (json-obj)))))
-    (dolist (w *worlds*)
-      (write-text-file (merge-pathnames (format nil "data/~A.js" (world-id w)) dir)
-                       (format nil "window.LEDGER_STATIC.data[~A] = ~A;~%"
-                               (encode-json-string (world-id w))
-                               (encode-json-string (static-world-data w)))))
-    (format t "~&Static site written to ~A~%" (namestring dir))
+    (loop for (path . text) in (static-site-files worlds)
+          do (write-text-file (merge-pathnames path dir) text))
     dir))

@@ -138,10 +138,10 @@ grow the ledger."
 seeing straight through .exists the same as .forall."
   (expect "(.exists v0 (.eq v0 v1)) is a wff" (judgement? 'wff? '(.exists v0 (.eq v0 v1)) ledger) t)
   (expect "v0 is bound (not free) under .exists v0"
-          (not (member 'v0 (free-vars-wff '(.exists v0 (.eq v0 v1)) ledger) :test #'eq))
+          (not (member 'v0 (free-vars (named->db '(.exists v0 (.eq v0 v1)) ledger) ledger) :test #'eq))
           t)
   (expect "v1 IS free under .exists v0 (.eq v0 v1)"
-          (member 'v1 (free-vars-wff '(.exists v0 (.eq v0 v1)) ledger) :test #'eq)
+          (member 'v1 (free-vars (named->db '(.exists v0 (.eq v0 v1)) ledger) ledger) :test #'eq)
           t)
   (expect "Gen restriction still applies with .exists in the open hyp -- must reject"
           (check-k-proof '((0 (.exists v1 (.eq v0 v1)) :hyp nil)

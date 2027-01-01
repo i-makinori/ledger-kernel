@@ -2,12 +2,17 @@
 
 (in-package :ledger-kernel)
 
-;;; A treap is a BST on KEY that is also a heap on a random PRIORITY,
-;;; which keeps it balanced in expectation, giving O(log n) insert and
-;;; bounded lookup instead of the O(n) scan a plain list forces on every
-;;; ledger read. Rebalancing is just "rotate if the new child outranks
-;;; me", so a purely functional version stays short. No operation mutates
-;;; a node: old ledger values remain valid and share structure.
+;;; A treap is a BST on an integer KEY that is also a heap on a PRIORITY,
+;;; which keeps it balanced: O(log n) insertion and bounded lookup. No
+;;; operation changes a node, so old ledgers stay valid and share structure.
+;;; The priority is a fixed scrambling of the key, not a random number: the
+;;; same insertions always build the same treap, and no random state is used.
+
+(defun treap-priority (key)
+  "KEY scrambled (multiplicative hashing): consecutive keys get spread-out
+priorities."
+  (let ((x (logand (* (1+ key) #x9E3779B97F4A7C15) #xFFFFFFFFFFFFFFFF)))
+    (logand (* (logxor x (ash x -32)) #xD6E8FEB86659FD93) most-positive-fixnum)))
 
 (defstruct (treap-node (:constructor %make-treap-node (key value priority left right)))
   key value priority left right)
@@ -32,7 +37,7 @@
   "Return a new treap with KEY -> VALUE added to NODE (NIL = empty),
 replacing any existing value for KEY. Expected O(log n)."
   (cond
-    ((null node) (%make-treap-node key value (random most-positive-fixnum) nil nil))
+    ((null node) (%make-treap-node key value (treap-priority key) nil nil))
     ((< key (treap-node-key node))
      (let* ((new-left (treap-insert (treap-node-left node) key value))
             (grown (%make-treap-node (treap-node-key node) (treap-node-value node) (treap-node-priority node)
@@ -63,10 +68,16 @@ cost is O(log n + result size); this is what makes ENTRIES-UPTO cheap."
                (t (walk (treap-node-left n) (cons (treap-node-value n) (walk (treap-node-right n) tail)))))))
     (walk node nil)))
 
-;;; Persistent alist-as-map for the ledger's BY-KIND and BY-DERIVED-NAME
-;;; indexes. Their keys (entry kinds, theorem names) are few relative to
-;;; the ledger, so a linear alist at this outer level is fine; each lookup
-;;; then narrows to a single bucket's treap.
+(defun treap-find (node key)
+  "The value of KEY in the treap at NODE, or NIL."
+  (cond ((null node) nil)
+        ((< key (treap-node-key node)) (treap-find (treap-node-left node) key))
+        ((> key (treap-node-key node)) (treap-find (treap-node-right node) key))
+        (t (treap-node-value node))))
+
+;;; Persistent maps keyed by symbols. ALIST-PUT / ALIST-GET for a handful
+;;; of keys (entry kinds); NAME-PUT / NAME-GET, a treap over the symbols'
+;;; hash codes, for the names of a growing library.
 
 (defun alist-put (alist key value)
   "New alist with KEY (compared with EQ) mapped to VALUE."
@@ -75,3 +86,12 @@ cost is O(log n + result size); this is what makes ENTRIES-UPTO cheap."
 (defun alist-get (alist key)
   "Value of KEY (compared with EQ) in ALIST, or NIL."
   (cdr (assoc key alist :test #'eq)))
+
+(defun name-get (map name)
+  "Value of the symbol NAME in MAP, or NIL."
+  (alist-get (treap-find map (sxhash name)) name))
+
+(defun name-put (map name value)
+  "New map with the symbol NAME mapped to VALUE."
+  (let ((code (sxhash name)))
+    (treap-insert map code (alist-put (treap-find map code) name value))))

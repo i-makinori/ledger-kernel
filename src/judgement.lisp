@@ -1,85 +1,101 @@
-;;;; judgement.lisp -- JUDGEMENT?, the core recursive checker
+;;;; judgement.lisp -- what is well-formed, and when a rule applies
 
 (in-package :ledger-kernel)
 
-;;; (judgement? kind expr ledger) is T iff some entry of KIND in LEDGER
-;;; matches EXPR under bindings satisfying that entry's side conditions,
-;;; or (for WFF?/VAR?/TERM?) EXPR is justified by a declaration. This one
-;;; function covers wff?, var?, term? and any other judgement kind.
+;;; (judgement? kind expr ledger), for KIND one of WFF?, TERM?, VAR?, is T
+;;; iff EXPR is a declared symbol of that kind or some formation rule of
+;;; KIND matches it under bindings satisfying the rule's side conditions.
+;;; A side condition is a judgement such as (wff? ?A), or an @-tagged
+;;; meta-form such as (@not-free-in? ?x ?A) computed by meta.lisp.
+;;;
+;;; The checker passes along:
+;;;   OPEN-HYPS  Gamma, the hypotheses open here, for the meta-predicates;
+;;;   NEXT       a number with %NEXT and above fresh for everything in play;
+;;;   SEEN       the goals (KIND . EXPR) in progress at a formation rule that
+;;;              is not structural (vocabulary.lisp). A repeated one fails:
+;;;              any loop passes through such a rule, so none is endless.
 
-(defun judgement-bind (kind args binds ledger &optional (seen nil) (open-hyps nil))
-  "Prove (KIND . ARGS): first from declarations, else by the first KIND
-entry whose FORM matches and whose side conditions hold, extending BINDS.
-Returns (values new-binds ok-p).
+(defun %judgement? (kind expr ledger &optional open-hyps (next (next-fresh-index expr)) seen)
+  "T iff the locally closed kernel form EXPR holds as a KIND judgement."
+  (or (declared-judgement-p kind expr ledger open-hyps next seen)
+      (loop for (e . structural-p) in (formations-for kind expr ledger)
+              thereis (if structural-p
+                          (formation-applies-p e expr ledger open-hyps next seen)
+                          (let ((goal (cons kind expr)))
+                            (and (not (member goal seen :test #'equal))
+                                 (formation-applies-p e expr ledger open-hyps next
+                                                      (cons goal seen))))))))
 
-SEEN is the cycle guard: the (KIND . ARGS) goals already in progress up
-the call chain; a repeat fails. It is keyed on the concrete goal, not on
-the rule, because one formation rule (e.g. WFF_TO?) is legitimately reused
-at every nesting depth for different subgoals. OPEN-HYPS (Gamma) is passed
-through unchanged to CHECK-CONDITIONS."
-  (when (declared-symbol-judgement-p kind args ledger seen open-hyps)
-    (return-from judgement-bind (values binds t)))
-  (let ((key (cons kind args)))
-    (if (member key seen :test #'equal)
-        (values binds nil)
-        (let ((seen (cons key seen)))
-          (labels ((try-entries (entries)
-                     (if (null entries)
-                         (values binds nil)
-                         (multiple-value-bind (b ok)
-                             (try-judgement-entry (car entries) kind args binds ledger seen open-hyps)
-                           (if ok
-                               (values b t)
-                               (try-entries (cdr entries)))))))
-            (try-entries (entries-of-kind kind ledger)))))))
+(defun formation-applies-p (e expr ledger open-hyps next seen)
+  "T iff formation rule E makes EXPR well-formed."
+  (destructuring-bind (name conditions (kind pattern)) (entry-payload e)
+    (declare (ignore name kind))
+    (let ((binds (match-template pattern expr (fresh-binds next))))
+      (and (not (match-fail-p binds))
+           (conditions-hold-p conditions binds ledger open-hyps seen)))))
 
-(defun try-judgement-entry (entry kind args binds ledger seen open-hyps)
-  "Match (KIND . ARGS) against ENTRY's FORM and check its side conditions.
-Returns (values new-binds ok-p)."
-  (destructuring-bind (name conditions form) (entry-payload entry)
-    (declare (ignore name))
-    ;; No SEED-FRESH: a formation rule's binder is the whole expression
-    ;; being judged, so TAKE-FRESH's fallback (scan that expression)
-    ;; already avoids everything in play.
-    (let ((b0 (match-template form (cons kind args) binds)))
-      (if (match-fail-p b0)
-          (values binds nil)
-          (check-conditions conditions b0 ledger seen open-hyps)))))
-
-(defun %judgement? (kind expr ledger &optional (seen nil) (open-hyps nil))
-  "T iff kernel-form EXPR holds as a KIND judgement in LEDGER. SEEN and
-OPEN-HYPS are as in JUDGEMENT-BIND; top-level callers omit them."
-  (nth-value 1 (judgement-bind kind (list expr) nil ledger seen open-hyps)))
-
-(defun judgement? (kind expr ledger &optional (seen nil) (open-hyps nil))
-  "As %JUDGEMENT?, for EXPR as written (bound variables by name; a raw
-(:BV n), a binder without its variable or an @-form is refused, see CONTAINS-KERNEL-FORM-P)."
+(defun judgement? (kind expr ledger)
+  "As %JUDGEMENT?, for EXPR as written (CONTAINS-KERNEL-FORM-P)."
   (and (not (contains-kernel-form-p expr))
-       (%judgement? kind (named->db expr ledger) ledger seen open-hyps)))
+       (let ((expr (named->db expr ledger)))
+         (and (locally-closed-p expr)
+              (%judgement? kind expr ledger)))))
 
-;;; Declared symbols are base cases read off Sigma, not formation rules:
-;;; a generic rule such as (wff? ?A) would match any expression, including
-;;; undeclared symbols.
+(defun declared-judgement-p (kind expr ledger open-hyps next seen)
+  "T when the judgement holds because of a declaration: an atomic wff is a
+wff, a variable is a var and a term, and a predicate schema applied to the
+right number of terms is a wff. There is no generic formation rule such as
+(wff? ?A), which would match any expression."
+  (and (if (symbolp expr)
+           (case kind
+             (wff? (atomic-wff-symbol-p expr ledger))
+             ((var? term?) (variable-p expr ledger)))
+           (let ((arity (and (eq kind 'wff?) (consp expr)
+                             (predicate-schema-arity (car expr) ledger))))
+             (and arity
+                  (proper-list-p (cdr expr))
+                  (= (length (cdr expr)) arity)
+                  (every (lambda (arg) (%judgement? 'term? arg ledger open-hyps next seen))
+                         (cdr expr)))))
+       t))
 
-(defun declared-symbol-judgement-p (kind args ledger seen open-hyps)
-  "T when (KIND . ARGS) holds because of a declaration: a declared atomic
-wff symbol is a wff, a declared variable is a var and a term, and a
-declared predicate schema applied to the right number of terms is a wff."
-  (and (= (length args) 1)
-       (let ((x (car args)))
-         (if (symbolp x)
-             (case kind
-               (wff? (atomic-wff-symbol-p x ledger))
-               ((var? term?) (variable-p x ledger)))
-             (and (eq kind 'wff?)
-                  (predicate-schema-application-wff-p x ledger seen open-hyps))))))
+(defun conditions-hold-p (conditions binds ledger open-hyps &optional seen)
+  "T iff every one of a rule's side CONDITIONS holds under BINDS."
+  (let ((next (next-fresh binds)))
+    (every (lambda (condition)
+             (destructuring-bind (head . args) condition
+               (if (at-symbol-p head)
+                   (apply (or (meta-predicate head) (error "Unknown meta-predicate: ~S" head))
+                          open-hyps
+                          (mapcar (lambda (a) (instantiate-with-binds a binds)) args))
+                   (%judgement? head (instantiate-with-binds (first args) binds)
+                                ledger open-hyps next seen))))
+           conditions)))
 
-(defun predicate-schema-application-wff-p (expr ledger seen open-hyps)
-  "EXPR is (P t1 ... tn) with P a declared predicate schema of arity n and
-every ti a term."
-  (and (consp expr)
-       (let ((arity (predicate-schema-arity (car expr) ledger)))
-         (and arity
-              (listp (cdr expr))
-              (= (length (cdr expr)) arity)
-              (every (lambda (arg) (%judgement? 'term? arg ledger seen open-hyps)) (cdr expr))))))
+;;; --- Applying a rule -------------------------------------------------------------
+;;;
+;;; An axiom's form is (EXTRAS CONCLUSION); that of an inference rule or a
+;;; Deduction Theorem case is (PREMISES EXTRAS :=> CONCLUSION). Extras are
+;;; literal values given by the citation, such as the term in (III.1 v2) or
+;;; the variable in (Gen 0 v0).
+
+(defun rule-patterns (e)
+  "(VALUES premise-patterns extra-patterns conclusion-pattern) of rule E."
+  (let ((form (third (entry-payload e))))
+    (if (eq (entry-kind e) 'axiom)
+        (values nil (first form) (second form))
+        (values (first form) (second form) (fourth form)))))
+
+(defun apply-rule (e premises extras conclusion ledger open-hyps next)
+  "The bindings under which rule E yields CONCLUSION from PREMISES and
+EXTRAS with its side conditions satisfied, or NIL. Patterns are matched in
+that order, so that a meta-constructor in the conclusion, e.g. III.1's
+(@subst ?x ?t ?A), finds its arguments bound: no unification is needed."
+  (multiple-value-bind (premise-pats extra-pats conclusion-pat) (rule-patterns e)
+    (let ((binds (match-template conclusion-pat conclusion
+                                 (match-templates extra-pats extras
+                                                  (match-templates premise-pats premises
+                                                                   (fresh-binds next))))))
+      (and (not (match-fail-p binds))
+           (conditions-hold-p (second (entry-payload e)) binds ledger open-hyps)
+           binds))))

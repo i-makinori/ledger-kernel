@@ -23,9 +23,7 @@
 LEDGER's TH / TH-DED entries."
   (let ((acc nil))
     (dolist (e (ledger-entries ledger) acc)
-      (let ((proof (case (entry-kind e)
-                     (th (second (entry-payload e)))
-                     (th-ded (third (entry-payload e))))))
+      (let ((proof (and (derived-kind-p (entry-kind e)) (second (entry-payload e)))))
         (dolist (line proof)
           (when (eq (third line) :axiom)
             (pushnew (car (fourth line)) acc :test #'eq)))))))

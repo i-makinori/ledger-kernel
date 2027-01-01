@@ -85,12 +85,11 @@ linked to the entry that introduced it."
              more))))
 
 (defun foundations-json (world k)
-  "What entry K ultimately rests on: axioms, definitions, inference rules,
-and whether the Deduction Theorem was trusted on the way. NIL for entries
+  "What entry K ultimately rests on: axioms, definitions, inference rules. NIL for entries
 that are not axioms, rules or derived entries."
   (let ((ledger (world-ledger world)))
     (when (member (entry-kind (ledger-entry ledger k)) '(axiom irule th th-ded))
-      (multiple-value-bind (ks trusted) (entry-foundations (world-deps world) k)
+      (let ((ks (entry-foundations (world-deps world) k)))
         (flet ((links (group)
                  (entry-links-json
                   world
@@ -103,8 +102,7 @@ that are not axioms, rules or derived entries."
                                          (t :axiom))))))))
           (json-obj "axioms" (links :axiom)
                     "definitions" (links :definition)
-                    "rules" (links :rule)
-                    "deductionMeta" (json-bool trusted)))))))
+                    "rules" (links :rule)))))))
 
 (defun api-entry (world k)
   (let* ((ledger (world-ledger world))
@@ -121,7 +119,7 @@ that are not axioms, rules or derived entries."
         "premiseFormulas" (json-map (lambda (f) (formula-json f world)) premises)
         "conditions" (json-map #'render-sexp (entry-conditions e))
         "discharged" (and ded-p (formula-json (entry-discharged e ledger) world))
-        "expanded" (json-bool (and ded-p (deduction-entry-expanded-p e)))
+        "expandedLines" (and ded-p (length (second (entry-payload e))))
         "proof" (and proof (json-map (lambda (line) (proof-line-json line proof world)) proof))
         "usedBy" (entry-links-json world (entry-used-by deps k))
         "dependents" (entry-dependents-count deps k)

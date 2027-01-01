@@ -68,7 +68,10 @@ schemas contain ?-pattern variables."
       (case kind
         ((th th-ded)
          (multiple-value-bind (proof hyp) (written-derivation e ledger)
-           (multiple-value-bind (premises conclusion) (derived-statement e proof hyp ledger)
+           (let ((premises (proof-hypotheses proof)) (conclusion (proof-conclusion proof)))
+             (when (eq kind 'th-ded)
+               (setf premises (remove hyp premises :test #'equal)
+                     conclusion (discharge-formula hyp conclusion ledger)))
              (values (mapcar #'db->bv-named premises) (db->bv-named conclusion)))))
         ;; An abbreviation reads as HEAD := BODY, as written.
         (abbreviation

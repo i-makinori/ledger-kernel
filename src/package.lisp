@@ -9,11 +9,11 @@
 ;;;; Layers, in loading order:
 ;;;;   data   tree, treap, ledger, vocabulary, debruijn, abbreviation
 ;;;;   kernel meta, pattern, judgement, proof, schema, memoization,
-;;;;          citation, k-proof, meta-theorem, admission
-;;;;   tools  deduction, persistence, system-rules, system-spec,
-;;;;          function-definition, library: build or load ledgers; every
-;;;;          derived entry still passes the kernel. (A .system file is
-;;;;          trusted; so is a Deduction Theorem case without a template.)
+;;;;          citation, k-proof, admission
+;;;;   tools  meta-theorem, deduction, persistence, system-rules,
+;;;;          system-spec, function-definition, library: build or load
+;;;;          ledgers; every derived entry passes the kernel. (The axioms
+;;;;          and rules of a .system file are trusted.)
 
 (defpackage :ledger-kernel
   (:use :cl)

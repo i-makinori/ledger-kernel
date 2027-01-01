@@ -167,7 +167,7 @@ once."
 
 (defun admit-deduction-case (ledger note name conditions form &optional proof-clause)
   "Admit (:case NAME CONDITIONS (PREMISES EXTRAS :=> (@vdash ?H ?C))
-[(:proof LINES)]), every premise a (@vdash ...) pattern too; LINES is the
+(:proof LINES)), every premise a (@vdash ...) pattern too; LINES is the
 case's proof template (meta-theorem.lisp)."
   (unless (and (= (length form) 4) (eq (third form) :=>)
                (listp (first form)) (every #'vdash-pattern-p (first form))
@@ -175,8 +175,8 @@ case's proof template (meta-theorem.lisp)."
                (vdash-pattern-p (fourth form)))
     (error "Deduction case ~S must have the form ((@vdash ...)... EXTRAS :=> (@vdash ...)), ~
             got ~S." name form))
-  (when proof-clause
-    (unless (and (consp proof-clause) (eq (car proof-clause) :proof)
-                 (consp (second proof-clause)) (null (cddr proof-clause)))
-      (error "Deduction case ~S: expected (:proof (LINE...)), got ~S." name proof-clause)))
+  (unless (and (consp proof-clause) (eq (car proof-clause) :proof)
+               (consp (second proof-clause)) (null (cddr proof-clause)))
+    (error "Deduction case ~S needs its proof template, (:proof (LINE...)); got ~S."
+           name proof-clause))
   (admit-rule ledger 'deduction-case note name conditions form (second proof-clause)))

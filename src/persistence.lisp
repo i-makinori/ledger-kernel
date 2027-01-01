@@ -25,17 +25,14 @@
 ;;; but cannot smuggle in an unverified entry.
 
 (defun entry-source-payload (e)
-  "E's payload as it was written: for a TH / TH-DED entry the payload holds
-the kernel (de Bruijn) form that citations use, and the ORIGIN keeps the
-surface text, with its variable names, which is what is saved and shown.
-Other entries are returned unchanged."
-  (let ((origin (entry-origin e)) (p (entry-payload e)))
+  "E's payload as it was written: (NAME PROOF) of a TH and (NAME HYP PROOF)
+of a TH-DED, with their own variable names, from the ORIGIN. Other entries'
+payloads are returned unchanged."
+  (let ((name (entry-rule-name e)) (written (rest (entry-origin e))))
     (case (entry-kind e)
-      (th (if (eq (car origin) :derived) (list (first p) (second origin)) p))
-      (th-ded (if (eq (car origin) :derived-by-deduction)
-                  (list (first p) (second origin) (third origin))
-                  p))
-      (t p))))
+      (th (list name (first written)))
+      (th-ded (list name (first written) (second written)))
+      (t (entry-payload e)))))
 
 (defun entry-command (e)
   "The command that rebuilds entry E, or NIL: a primitive entry comes back

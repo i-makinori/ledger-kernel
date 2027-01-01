@@ -5,8 +5,10 @@
 ;;; ENTRY-K       -- 1-based position in the ledger (Goedel's y).
 ;;; ENTRY-KIND    -- WFF?, TERM?, IRULE, AXIOM, TH, TH-DED, VARIABLE-SYMBOL, ...
 ;;; ENTRY-PAYLOAD -- for rule-like kinds (NAME SIDE-CONDITIONS FORM); for
-;;;                  TH (NAME PROOF), for TH-DED (NAME HYP PROOF); for
-;;;                  symbol kinds the symbol, or (NAME ARITY).
+;;;                  TH and TH-DED (NAME PROOF); for symbol kinds the
+;;;                  symbol, or (NAME ARITY). A TH-DED was written as a proof
+;;;                  from a hypothesis; PROOF is its expansion (deduction.lisp),
+;;;                  so to the kernel the two kinds are the same.
 ;;; ENTRY-ORIGIN  -- (:PRIMITIVE . note), (:DERIVED <k-proof>),
 ;;;                  (:DERIVED-BY-DEDUCTION ...) or (:DECLARED). A derived
 ;;;                  entry keeps its proof so it can always be re-checked.
@@ -78,7 +80,7 @@ bounded view."
     (error "LEDGER-APPEND: cannot append to a bound (read-only) ledger view."))
   (let* ((k (1+ (ledger-count ledger)))
          (e (%make-entry k kind payload origin
-                         (and (derived-kind-p kind) (memoizable-scope kind payload ledger))))
+                         (and (derived-kind-p kind) (memoizable-proof-p (second payload) ledger))))
          (by-kind (ledger-by-kind ledger))
          (by-name (ledger-by-name ledger))
          (name (and (citable-kind-p kind) (car payload))))

@@ -45,7 +45,7 @@ SBCL is all you need. Start `sbcl` at the root of the repository.
 | `load-theory`, `load-files` | load the library, or your own `.system` and `.ledger` files |
 | `check-k-proof` | check a proof |
 | `check-and-extend` | admit a proof as a theorem |
-| `check-and-extend-by-deduction-direct` | admit Γ ⊢ H → Φ from a proof of Γ, H ⊢ Φ |
+| `check-and-extend-by-deduction-direct` | expand a proof of Γ, H ⊢ Φ into one of Γ ⊢ H → Φ and admit it |
 | `define-function-by-description` | define a function from existence and uniqueness theorems |
 | `write-ledger-to-file` | save a ledger as a `.ledger` file |
 
@@ -69,7 +69,7 @@ sbcl --non-interactive --eval '(require :asdf)' \
 sbcl --script tools/profile.lisp                     # time and memory per file, and the slow functions
 ```
 
-There are 466 kernel tests and 59 web tests. Many are "attacks": wrong proofs that must be rejected.
+There are 472 kernel tests and 59 web tests. Many are "attacks": wrong proofs that must be rejected.
 
 ## Writing a proof
 
@@ -113,12 +113,12 @@ The loading order is `*theories*` in `src/library.lisp`.
   load. Redeclaring a constant of the language such as `zero` as a variable, or writing the kernel's internal
   notation, is refused.
 - Proofs made by tools, and function definitions.
+- The Deduction Theorem. A `th-ded` is an abbreviation: it is expanded into a proof that does not use the theorem,
+  and that proof is checked. If it cannot be expanded, it is not admitted.
 
 **Trusted**
 - The kernel's code (`src/`).
 - The axioms, rules and formation rules of `.system` files. An inconsistency cannot be seen from inside.
-- Deduction Theorem cases without a template (only IOTA at present). With templates, the theorem is expanded into a
-  real proof and checked. Every `th-ded` of the current library has been.
 
 Nothing protects a ledger from code in the same Lisp image; when in doubt, reload it from its files. There is no
 second, independent checker yet.

@@ -16,10 +16,6 @@
 ;;; Soundness rests on steps 4-5 only; a bug in 1-3 can reject a good
 ;;; citation, never accept a bad one.
 ;;;
-;;; A TH-DED entry (NAME H PROOF) yields H -> PHI, written as the system's
-;;; :DISCHARGE declaration says (meta-theorem.lisp). Only H is discharged:
-;;; PROOF's other hypotheses remain premises to be cited.
-;;;
 ;;; :INST syntax, e.g. (th-foo 3 4 :inst ((A (.eq v0 v1))
 ;;;                                       (P (v2) (.in v2 v1))
 ;;;                                       (v0 v7))):
@@ -53,55 +49,28 @@ variable -> term, SCHEMA-BINDS bindings for MATCH-SCHEMA-ATOMS."
               (renaming-p (push binding renaming))
               (t (push binding binds)))))))
 
-(defun derived-entry-proof (e)
-  "(VALUES proof hyp): the stored proof of TH / TH-DED entry E, and the
-hypothesis a TH-DED discharges."
-  (if (eq (entry-kind e) 'th-ded)
-      (values (third (entry-payload e)) (second (entry-payload e)))
-      (second (entry-payload e))))
-
-(defun derived-statement (e proof hyp ledger)
-  "(VALUES premises conclusion) of E read off PROOF and HYP, an instance of
-its stored ones. CONCLUSION is NIL if the system cannot write H -> PHI."
-  (if (eq (entry-kind e) 'th-ded)
-      (values (remove hyp (proof-hypotheses proof) :test #'equal)
-              (discharge-formula hyp (proof-conclusion proof) ledger))
-      (values (proof-hypotheses proof) (proof-conclusion proof))))
-
 (defun propose-instance (e premises conclusion inst ledger)
   "Steps 1-4 for entry E cited from PREMISES for CONCLUSION: (VALUES
-instantiated-proof instantiated-hyp bindings), or NIL. The bindings'
-next fresh variable is fresh for the instance. LEDGER is used
-exactly as received; widening it would let a proof reach later entries."
+instantiated-proof bindings), or NIL. The bindings' next fresh variable is
+fresh for the instance. LEDGER is used exactly as received; widening it
+would let a proof reach later entries."
   (multiple-value-bind (renaming seed ok) (parse-citation-inst inst ledger)
     (when ok
-      (multiple-value-bind (stored stored-hyp) (derived-entry-proof e)
-        (let ((proof (instantiate-proof stored renaming))
-              (hyp (instantiate-schema-atoms stored-hyp renaming)))
-          (multiple-value-bind (own-premises own-conclusion) (derived-statement e proof hyp ledger)
-            (when (and own-conclusion (= (length own-premises) (length premises)))
-              (let* ((next (next-fresh-index seed proof premises conclusion))
-                     (binds (match-schemas (append own-premises (list own-conclusion))
-                                           (append premises (list conclusion))
-                                           ledger
-                                           (acons :next-fresh next seed))))
-                (unless (match-fail-p binds)
-                  (let ((instance (instantiate-proof proof binds))
-                        (instance-hyp (instantiate-schema-atoms hyp binds)))
-                    (when (and (equal (mapcar (lambda (p) (instantiate-schema-atoms p binds)) own-premises)
-                                      premises)
-                               (equal (nth-value 1 (derived-statement e instance instance-hyp ledger))
-                                      conclusion)
-                               (every (lambda (h)
-                                        (or (member h premises :test #'equal)
-                                            (and (eq (entry-kind e) 'th-ded) (equal h instance-hyp))))
-                                      (proof-hypotheses instance)))
-                      (values instance instance-hyp (cons renaming binds)))))))))))))
+      (let* ((proof (instantiate-proof (second (entry-payload e)) renaming))
+             (next (next-fresh-index seed proof premises conclusion))
+             (binds (match-schemas (append (proof-hypotheses proof) (list (proof-conclusion proof)))
+                                   (append premises (list conclusion))
+                                   ledger
+                                   (acons :next-fresh next seed))))
+        (unless (match-fail-p binds)
+          (let ((instance (instantiate-proof proof binds)))
+            (when (and (equal (proof-hypotheses instance) premises)
+                       (equal (proof-conclusion instance) conclusion))
+              (values instance (cons renaming binds)))))))))
 
 (defun citation-instance (line premises ledger &key (log (silent-log)) accepted)
   "The first entry that justifies the derived citation LINE, given the
-formulas PREMISES of the lines it cites: (VALUES instance entry
-instance-hyp), or NIL. ACCEPTED says LINE has already been accepted: if
+formulas PREMISES of the lines it cites: (VALUES instance entry), or NIL. ACCEPTED says LINE has already been accepted: if
 only one entry has the name, its instance needs no second verification."
   (destructuring-bind (name . args) (line-by line)
     (multiple-value-bind (numbers inst ok) (split-citation-inst args)
@@ -110,7 +79,7 @@ only one entry has the name, its instance needs no second verification."
         (let* ((entries (derived-entries name ledger))
                (known (and accepted (null (rest entries)))))
           (dolist (e entries)
-            (multiple-value-bind (instance hyp binds)
+            (multiple-value-bind (instance binds)
                 (propose-instance e premises (line-formula line) inst ledger)
               (when (and instance
                          (or known
@@ -119,4 +88,4 @@ only one entry has the name, its instance needs no second verification."
                               (lambda ()
                                 (values (%check-k-proof instance (entries-upto (entry-k e) ledger)
                                                         log (next-fresh binds)))))))
-                (return (values instance e hyp))))))))))
+                (return (values instance e))))))))))

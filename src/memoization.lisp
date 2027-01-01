@@ -13,8 +13,7 @@
 ;;;
 ;;; Policy: only entries free of side conditions are memoized: their proofs
 ;;; use no axiom or rule with a meta-predicate among its conditions
-;;; (@not-free-in?, @subst-ok?, ...), cite only such entries, and, for a
-;;; TH-DED, are discharged through Deduction Theorem cases without one.
+;;; (@not-free-in?, @subst-ok?, ...), and cite only such entries.
 ;;; Side conditions guard the steps that generalize at once (Gen's "for an
 ;;; arbitrary x", III.1's instance of a universal), where counting instances
 ;;; one by one and asserting forall x can part ways -- omega-inconsistency.
@@ -34,34 +33,22 @@ ends with BODY."
                          (and *memoize-citations* (make-hash-table :test #'equal)))))
      ,@body))
 
-(defun memoizable-scope (kind payload ledger)
-  "How far the entry (KIND PAYLOAD), about to be appended to LEDGER, is free
-of side conditions: :DISCHARGE if also when the Deduction Theorem is applied
-through its proof, :PROOF if only as a proof, NIL if it is not."
-  (labels ((named-free-p (name kind)
-             (notany (lambda (e) (some #'at-tagged-p (second (entry-payload e))))
-                     (entries-named name (list kind) ledger)))
-           (cases-free-p (&rest names)
-             (every (lambda (name) (named-free-p name 'deduction-case)) names))
-           (line-free-p (line discharging)
-             (let ((name (car (line-by line))))
-               (case (line-role line)
-                 (:hyp (or (not discharging) (cases-free-p :assumption :independent)))
-                 (:axiom (and (named-free-p name 'axiom)
-                              (or (not discharging) (cases-free-p :independent))))
-                 (:ir (and (named-free-p name 'irule)
-                           (or (not discharging) (cases-free-p name :independent))))
-                 ((:th :th-ded)
-                  (every (lambda (e)
-                           (if discharging
-                               (eq (entry-memoizable e) :discharge)
-                               (entry-memoizable e)))
-                         (derived-entries name ledger))))))
-           (proof-free-p (proof discharging)
-             (every (lambda (line) (line-free-p line discharging)) proof)))
-    (let ((proof (car (last payload))))
-      (cond ((proof-free-p proof t) :discharge)
-            ((and (eq kind 'th) (proof-free-p proof nil)) :proof)))))
+(defun memoizable-proof-p (proof ledger)
+  "T iff PROOF, about to be appended to LEDGER, is free of side conditions."
+  (flet ((free-p (e)
+           (if (derived-kind-p (entry-kind e))
+               (entry-memoizable e)
+               (notany #'at-tagged-p (second (entry-payload e))))))
+    (every (lambda (line)
+             (every #'free-p
+                    (entries-named (car (line-by line))
+                                   (case (line-role line)
+                                     (:hyp nil)
+                                     (:axiom '(axiom))
+                                     (:ir '(irule))
+                                     (t '(th th-ded)))
+                                   ledger)))
+           proof)))
 
 (defun memoized-verdict (e binds ledger check)
   "The verdict of the function CHECK on entry E under BINDS, from the cache

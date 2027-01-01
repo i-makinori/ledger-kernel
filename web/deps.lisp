@@ -11,10 +11,8 @@
 ;;;;
 ;;;; From these:
 ;;;;   FOUNDATIONS   the axioms, inference rules and definitions an entry
-;;;;                 ultimately rests on (transitively through derived
-;;;;                 entries), and whether any step on the way was admitted
-;;;;                 by trusting the Deduction Theorem as a meta-theorem
-;;;;                 (a TH-DED entry).
+;;;;                 ultimately rests on. For a TH-DED, those of its expansion
+;;;;                 too: discharging a hypothesis uses II.1, II.2, ...
 ;;;;   USED-BY       the entries that cite it -- an auxiliary entry (an
 ;;;;                 intermediate lemma such as NAME.T5 or NAME-S1) is
 ;;;;                 replaced by whatever uses IT, so counts are not inflated
@@ -29,33 +27,34 @@
 afterwards."
   (cites nil :read-only t)        ; k -> list of k
   (cited-by nil :read-only t)     ; k -> list of k
-  (foundations nil :read-only t)  ; k -> (ks . deduction-trusted-p)
+  (foundations nil :read-only t)  ; k -> list of k
   (ledger nil :read-only t))
 
-(defun direct-citations (e ledger)
-  "The numbers of the entries that E's proof, or a definition, cites."
-  (remove-duplicates
-   (mapcar #'entry-k
-           (append (remove nil (mapcar (lambda (line) (find-cited-entry line ledger))
-                                       (entry-proof e ledger)))
-                   ;; (:define-function-by-description ... existence uniqueness)
-                   (loop for name in (last (by-description-command e) 2)
-                         append (derived-entries name ledger))))
-   :from-end t))
+(defun cited-numbers (proof ledger)
+  "The numbers of the entries that the lines of PROOF cite, each once."
+  (remove-duplicates (loop for line in proof
+                           for cited = (find-cited-entry line ledger)
+                           when cited collect (entry-k cited))
+                     :from-end t))
 
-(defun own-foundations (e cites foundations)
-  "(KS . DEDUCTION-TRUSTED-P) for E, given those of the earlier entries."
-  (let ((k (entry-k e)) (kind (entry-kind e)))
+(defun direct-citations (e ledger)
+  "The numbers of the entries that E's proof as written, or a definition,
+cites."
+  (append (cited-numbers (entry-proof e ledger) ledger)
+          ;; (:define-function-by-description ... existence uniqueness)
+          (loop for name in (last (by-description-command e) 2)
+                append (mapcar #'entry-k (derived-entries name ledger)))))
+
+(defun own-foundations (e cites foundations ledger)
+  "What E rests on, given the FOUNDATIONS of the earlier entries."
+  (let ((k (entry-k e)))
     (cond
-      ((member kind '(axiom irule)) (list (list k)))
-      ((derived-kind-p kind)
-       (let ((below (mapcar (lambda (c) (gethash c foundations)) cites)))
-         (cons (reduce #'union (mapcar #'car below)
-                       :initial-value (and (definition-entry-p e) (list k)))
-               ;; A TH-DED whose discharge was not expanded into a real
-               ;; proof trusts its Deduction Theorem cases.
-               (or (and (eq kind 'th-ded) (not (deduction-entry-expanded-p e)))
-                   (some #'cdr below))))))))
+      ((member (entry-kind e) '(axiom irule)) (list k))
+      ((derived-kind-p (entry-kind e))
+       (reduce #'union
+               (mapcar (lambda (c) (gethash c foundations))
+                       (union cites (cited-numbers (second (entry-payload e)) ledger)))
+               :initial-value (and (definition-entry-p e) (list k)))))))
 
 (defun build-deps (ledger)
   "The citation graph of LEDGER. An entry only cites earlier ones, so one
@@ -64,15 +63,13 @@ pass in admission order is enough."
     (dolist (e (ledger-entries ledger))
       (let* ((k (entry-k e)) (cs (direct-citations e ledger)))
         (setf (gethash k cites) cs
-              (gethash k foundations) (own-foundations e cs foundations))
+              (gethash k foundations) (own-foundations e cs foundations ledger))
         (dolist (c cs) (push k (gethash c cited-by)))))
     (make-deps :cites cites :cited-by cited-by :foundations foundations :ledger ledger)))
 
 (defun entry-foundations (d k)
-  "(VALUES KS DEDUCTION-TRUSTED-P): the axioms, inference rules and
-definitions entry K rests on."
-  (destructuring-bind (&optional ks . trusted) (gethash k (deps-foundations d))
-    (values ks trusted)))
+  "The numbers of the axioms, inference rules and definitions K rests on."
+  (values (gethash k (deps-foundations d))))
 
 (defun reachable-citers (d k through-p)
   "The entries that cite K, and those that cite them in turn wherever

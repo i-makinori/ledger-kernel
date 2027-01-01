@@ -3,15 +3,15 @@
 (in-package :ledger-kernel)
 
 ;;; A meta-theorem is a fact about the proofs of a system, not a formula
-;;; of it. Whether it holds depends on the system's rules, so the kernel
-;;; does not assume any: a .system file states the ones it relies on,
-;;; with the matching rules that say when each applies, and a system that
-;;; states none simply cannot use them. The only one so far is the
+;;; of it. Whether it holds depends on the system's rules, so a .system file
+;;; states it, with matching rules that say how each step is rewritten, and a
+;;; system that states none cannot use it. The only one so far is the
 ;;; Deduction Theorem (deduction.lisp):
 ;;;
 ;;;   (:meta-theorem deduction
 ;;;     (:discharge (@vdash ?H ?A) (.to ?H ?A))
-;;;     (:case NAME CONDITIONS (PREMISE-PATTERNS EXTRA-PATTERNS :=> CONCLUSION))
+;;;     (:case NAME CONDITIONS (PREMISE-PATTERNS EXTRA-PATTERNS :=> CONCLUSION)
+;;;            (:proof LINES))
 ;;;     ...)
 ;;;
 ;;; (@VDASH H A) is the meta-level statement "line A of the proof, which
@@ -28,10 +28,9 @@
 ;;; such as an unrestricted Gen keeps Gamma, P(x) |- forall x P(x) from
 ;;; becoming Gamma |- P(x) -> forall x P(x).
 ;;;
-;;; Both kinds of entry are :PRIMITIVE and trusted like axioms: a case
-;;; claims that the textbook induction step for that rule goes through in
-;;; this system. What the kernel checks is that every line of every
-;;; discharged proof is covered by a case whose conditions hold.
+;;; Nothing here is trusted. A case only says how to write out a piece of an
+;;; ordinary proof, and the result is checked like any other; a wrong case
+;;; can make a discharge fail, never make a false one pass.
 
 (defun deduction-discharge-entry (ledger)
   "The DEDUCTION-DISCHARGE entry of LEDGER (the first, if several), or NIL
@@ -51,8 +50,7 @@ per its :DISCHARGE declaration, or NIL if it has none."
 (defun apply-deduction-case (name hyp premises extras conclusion ledger open-hyps)
   "Apply the first deduction case NAME that yields (@VDASH HYP CONCLUSION)
 from (@VDASH HYP P) for each P in PREMISES, and EXTRAS: (VALUES bindings
-proof-template), or NIL if none does. The template is NIL if the case has
-none."
+proof-template), or NIL if none does."
   (flet ((sequent (formula) (list '@vdash hyp formula)))
     (let ((next (next-fresh-index hyp premises extras conclusion)))
       (dolist (e (entries-named name '(deduction-case) ledger))
@@ -63,16 +61,13 @@ none."
 
 ;;; --- Proof templates: turning a discharge into a real proof ---------------
 ;;;
-;;; A case may carry its own meta-proof, (:proof LINES): a short proof in
-;;; the system, written with the case's pattern variables, that derives the
+;;; A case carries its own meta-proof, (:proof LINES): a short proof in the
+;;; system, written with the case's pattern variables, that derives the
 ;;; conclusion's discharge (H -> C) from the premises' (H -> P). Its lines
 ;;; are (LABEL FORMULA ROLE BY) as in any proof, where BY may refer to
 ;;;   :PREMISE-0, :PREMISE-1, ...  the line proving H -> (the i-th premise)
 ;;;   :LINE                         the original line itself (for :INDEPENDENT)
-;;; and to the template's own labels. With a template for every case a
-;;; proof uses, a TH-DED is expanded into an ordinary proof of
-;;; Gamma |- H -> PHI and checked as one (deduction.lisp): the Deduction
-;;; Theorem is then not trusted for it at all.
+;;; and to the template's own labels.
 
 (defun instantiate-template-term (x binds)
   "Template formula or argument X under BINDS: meta-constructors computed,

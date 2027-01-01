@@ -95,3 +95,22 @@ cost is O(log n + result size); this is what makes ENTRIES-UPTO cheap."
   "New map with the symbol NAME mapped to VALUE."
   (let ((code (sxhash name)))
     (treap-insert map code (alist-put (treap-find map code) name value))))
+
+;;; The same for trees compared with EQUAL. SXHASH only looks at the top of
+;;; a tree, and formulas are often alike there, so the code mixes in every
+;;; symbol.
+
+(defun tree-code (tree)
+  "A hash code of TREE, equal for EQUAL trees."
+  (fold-leaves (lambda (code x)
+                 (logand most-positive-fixnum (+ (* 31 (logand code #xFFFFFFFFFFFF)) (sxhash x))))
+               7 tree))
+
+(defun tree-get (map tree)
+  "Value of TREE in MAP, or NIL."
+  (cdr (assoc tree (treap-find map (tree-code tree)) :test #'equal)))
+
+(defun tree-put (map tree value)
+  "New map with TREE, which must be new to it, mapped to VALUE."
+  (let ((code (tree-code tree)))
+    (treap-insert map code (acons tree value (treap-find map code)))))

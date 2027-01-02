@@ -140,11 +140,7 @@ backup/     removed features (never loaded)
 
 ## Next
 
-- Checking the kernel by hand, and a second checker written independently
-- More of ZF: pairs, unions, ordered pairs, natural numbers
-- Less laborious ways to write proofs (raw Hilbert proofs get long)
-- Updating `tools/generate-arithmetic-ledger.lisp`, which has not worked since ∃ became an abbreviation (the
-  generated `08`–`10` are valid)
+Open problems and plans are in [todo.md](todo.md) (Japanese).
 
 After changing the library or a system, rewrite the records with `sbcl --script tools/seal-library.lisp` and look at
 the difference.

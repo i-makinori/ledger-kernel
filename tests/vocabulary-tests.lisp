@@ -47,6 +47,10 @@ trusted .system on top."
     (expect "Peano arithmetic loads on the base system" (spec-refused-p pa-spec (fol-kernel)) nil)
     (expect "Attack: ... after a .ledger declared ZERO a variable -- must error"
             (spec-refused-p pa-spec (declare-variable-symbol (fol-kernel) 'zero)) t)
+    (expect "Attack: ... after S was declared a predicate schema, so that (S v0) is a term and a formula -- must error"
+            (spec-refused-p pa-spec (declare-predicate-schema-symbol (fol-kernel) 's 1)) t)
+    (expect "Attack: ... after ZERO was declared an atomic wff -- must error"
+            (spec-refused-p pa-spec (declare-atomic-wff-symbol (fol-kernel) 'zero)) t)
     (expect "Attack: ... after S was defined as an abbreviation, S x := x -- must error"
             (spec-refused-p pa-spec (bootstrap-kernel-from-spec '((:abbreviation (S ?x) ?x))
                                                                 :ledger (fol-kernel)))

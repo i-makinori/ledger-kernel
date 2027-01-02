@@ -116,20 +116,27 @@ record of what it rests on."
                         (ledger-entries ledger))))
     (write-commands-to-file (cons (module-record own ledger) (ledger-commands ledger)) path)))
 
-(defparameter *max-form-depth* 10000
-  "Deepest car/cdr nesting accepted in a form read from a file. The
-kernel walks forms recursively, so deeper data would exhaust the stack.
-The libraries stay below 100.")
+(defparameter *max-form-depth* 2000
+  "Deepest car/cdr nesting accepted in a formula read from a file. The
+kernel walks formulas recursively, so deeper data could exhaust the stack.
+The libraries stay below 100. The number of lines of a proof has no limit.")
+
+(defun command-proof (form)
+  "The list of proof lines in the command FORM, or NIL."
+  (and (consp form) (member (car form) '(:th :th-ded)) (proper-list-p form)
+       (car (last form))))
 
 (defun check-plain-tree (form path)
   "Signal an error unless FORM is a finite tree: no cons reachable twice
 (the reader shares conses only for #n= / #n#, which also make cycles)
-and no nesting deeper than *MAX-FORM-DEPTH*. Iterative, so a hostile
-form cannot exhaust the stack here; linear in FORM's size."
+and no nesting deeper than *MAX-FORM-DEPTH*, not counting the way along the
+lines of a proof. Iterative, so a hostile form cannot exhaust the stack
+here; linear in FORM's size."
   (let ((seen (make-hash-table :test #'eq))
-        (stack (list (cons form 0))))
+        (proof (command-proof form))
+        (stack (list (list form 0 nil))))
     (loop while stack
-          do (destructuring-bind (x . depth) (pop stack)
+          do (destructuring-bind (x depth lines-p) (pop stack)
                (when (consp x)
                  (when (gethash x seen)
                    (error "READ-FORMS-FROM-FILE: ~A contains shared or circular ~
@@ -137,15 +144,53 @@ form cannot exhaust the stack here; linear in FORM's size."
                  (when (> depth *max-form-depth*)
                    (error "READ-FORMS-FROM-FILE: ~A nests deeper than ~D." path *max-form-depth*))
                  (setf (gethash x seen) t)
-                 (push (cons (car x) (1+ depth)) stack)
-                 (push (cons (cdr x) (1+ depth)) stack))))
+                 (let ((lines-p (or lines-p (eq x proof))))
+                   (push (list (car x) (1+ depth) nil) stack)
+                   (push (list (cdr x) (if lines-p depth (1+ depth)) lines-p) stack)))))
     form))
+
+(defun check-plain-text (path)
+  "Signal an error unless the text of PATH can be read without surprises:
+parentheses at most *MAX-FORM-DEPTH* deep, and none of the reader's own
+notations (quotes, backquotes, commas, #...) but #| comments |#. The
+reader recurses on all of these, and its stack overflow cannot always be
+caught, so this looks at the characters before anything is read."
+  (with-open-file (in path :direction :input)
+    (let ((depth 0) (start-p t))        ; START-P: a token may start here
+      (labels ((next () (read-char in nil))
+               (fail (fmt &rest args) (error "READ-FORMS-FROM-FILE: ~A ~?" path fmt args))
+               (skip-to (end)
+                 (loop for c = (next) until (or (null c) (char= c end))
+                       when (char= c #\\) do (next)))
+               (skip-block-comment ()
+                 (loop with level = 1
+                       while (plusp level)
+                       do (let ((c (next)) (after (peek-char nil in nil)))
+                            (cond ((null c) (return))
+                                  ((and (eql c #\|) (eql after #\#)) (next) (decf level))
+                                  ((and (eql c #\#) (eql after #\|)) (next) (incf level)))))))
+        (loop for c = (next) while c
+              do (case c
+                   (#\( (when (> (incf depth) *max-form-depth*)
+                          (fail "nests deeper than ~D." *max-form-depth*)))
+                   (#\) (decf depth))
+                   (#\; (loop for c = (next) until (or (null c) (char= c #\Newline))))
+                   ((#\" #\|) (skip-to c))
+                   (#\\ (next))
+                   ((#\' #\` #\,) (fail "uses the character ~A, which is not allowed in names or lists." c))
+                   (#\# (when start-p
+                          (if (eql (peek-char nil in nil) #\|)
+                              (progn (next) (skip-block-comment) (setf c #\Space))
+                              (fail "uses # notation, which is not allowed.")))))
+                 (setf start-p (find c '(#\( #\) #\" #\; #\Space #\Tab #\Newline #\Return #\Page))))))))
 
 (defun read-forms-from-file (path)
   "Every top-level form in PATH, read as data only: standard readtable,
 *READ-EVAL* NIL (so #. cannot run code), symbols in LEDGER-KERNEL, and
-each form a plain finite tree (CHECK-PLAIN-TREE). A hostile .ledger or
-.system file can fail to load but cannot execute or hang the checker."
+each form a plain finite tree (CHECK-PLAIN-TEXT, CHECK-PLAIN-TREE). A
+hostile .ledger or .system file can fail to load but cannot execute or
+hang the checker."
+  (check-plain-text path)
   (with-open-file (in path :direction :input)
     (with-standard-io-syntax
       (let ((*read-eval* nil)

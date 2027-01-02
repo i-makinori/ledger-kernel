@@ -132,6 +132,23 @@ load with an ordinary error, never exhaust the stack or hang."
                                              (make-string 100000 :initial-element #\()
                                              (make-string 100000 :initial-element #\))))
                      :refused)
+             (loop for (what text)
+                     in '(("quotes" "'x") ("#. after a comment" "#|(|##.(x)") ("a comma" "(:th x,y ())"))
+                   do (expect (format nil "Attack: ~A in a .ledger file -- must be refused" what)
+                              (load-text text) :refused))
+             (expect "comments may hold parentheses, quotes and #"
+                     (load-text "; it's (#1
+#| (( ' #| , |# |# (:th |(;| ((0 (.to A (.to B A)) :axiom (II.1))))")
+                     :loaded)
+             (expect "Attack: a formula with 1500 negations in a .ledger file -- must be refused"
+                     (load-text (format nil "(:th th-deep ((0 ~{~A~}A~{~A~} :hyp nil)))"
+                                        (make-list 1500 :initial-element "(.neg ")
+                                        (make-list 1500 :initial-element ")")))
+                     :refused)
+             (expect "a proof of 30000 lines loads: length is not depth"
+                     (load-text (format nil "(:th th-long (~{(~D (.to A (.to B A)) :axiom (II.1))~%~}))"
+                                        (loop for i below 30000 collect i)))
+                     :loaded)
              (expect "an ordinary .ledger file still loads"
                      (load-text "(:th th-shape-ok ((0 (.to A (.to B A)) :axiom (II.1))))")
                      :loaded))

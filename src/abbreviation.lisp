@@ -85,7 +85,8 @@ then pattern variables ?ABBREVn."
                                 (intern (format nil "?ABBREV~D" counter) :ledger-kernel)
                                 (fresh-var counter))
                        (incf counter)))
-                   (expand (x)
+                   (expand (x) (map-list-parts #'expand #'end x))
+                   (end (x)
                      (let ((def (and (consp x) (symbolp (car x))
                                      (assoc (car x) table :test #'eq))))
                        (cond
@@ -94,9 +95,8 @@ then pattern variables ?ABBREVn."
                             (let* ((args (mapcar #'expand (cdr x)))
                                    (body (rename-body-binders body parameters #'fresh))
                                    (body (sublis (mapcar #'cons parameters args) body)))
-                              (expand (compute-substitutions body)))))
-                         ((consp x) (cons (expand (car x)) (expand (cdr x))))
-                         (t x)))))
+                              (values (expand (compute-substitutions body)) t))))
+                         ((atom x) (values x t))))))
             (expand x))))))
 
 (defun check-abbreviation-declaration (head-pattern body ledger)

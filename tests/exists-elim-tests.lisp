@@ -83,7 +83,7 @@ free in A, free in the conclusion C)."
   "Section 21: existential elimination, now the derived theorem
 TH-EXISTS-ELIM of 05-classical-logic.ledger (cited after a Gen on the
 witness) -- the positive case plus four attacks, each still refused."
-  (let* ((ledger (classical-logic-ledger (fol-kernel)))
+  (let* ((ledger (logic-ledger (fol-kernel)))
          (ledger (test-exists-elim ledger)))
     (declare (ignorable ledger))
     (format t "~%EXISTS-ELIM self-tests complete.~%")))

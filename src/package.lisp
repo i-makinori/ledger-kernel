@@ -16,7 +16,7 @@
 ;;;;          ledgers; every derived entry passes the kernel. (The axioms
 ;;;;          and rules of a .system file are trusted.)
 ;;;;
-;;;; prover/ (ledger-kernel/prover) makes proofs, and only calls the kernel.
+;;;; Programs that make proofs are in another repository, ledger-math-library.
 
 (defpackage :ledger-kernel
   (:use :cl)

@@ -63,7 +63,7 @@ instantiation of P3 (induction). Does not grow the ledger."
 (defun test-peano-induction-proof (ledger)
   "End to end: PROVE 0+x=x by genuine induction (P3), not just check that
 P3's schema type-checks -- a base case (P4), a step case discharged via
-CHECK-AND-EXTEND-BY-DEDUCTION (chaining IV.4/P5/P8, no expansion),
+a lemma of lemmas.ledger (chaining IV.4/P5/P8, no expansion),
 GEN, then one MP against the P3 instance itself. Grows the ledger by
 three entries (the base fact, the step-case lemma, and the final
 induction theorem)."
@@ -83,8 +83,7 @@ induction theorem)."
                        (6 (.eq (+ zero (S v0)) (S v0)) :ir (MP 5 3)))))
     (expect "step-case ND proof (0+v0=v0 |- 0+S(v0)=S(v0)) checks"
             (check-k-proof step-proof ledger) t)
-    (let* ((ledger (extend-by-deduction
-                    ledger 'th-zero-plus-step step-hyp step-proof))
+    (let* ((ledger (with-lemmas ledger 'th-zero-plus-step))
            (step-concl (list '.to step-hyp (proof-conclusion step-proof)))
            (full-proof
              `((0 ,step-concl :th (th-zero-plus-step))

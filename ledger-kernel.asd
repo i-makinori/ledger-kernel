@@ -33,42 +33,26 @@
                (:file "library"))
   :in-order-to ((test-op (test-op "ledger-kernel/tests"))))
 
-(defsystem "ledger-kernel/prover"
-  :description "Makes proofs for the kernel to check (outside the trusted kernel)."
-  :license "MIT"
-  :depends-on ("ledger-kernel")
-  :pathname "prover/"
-  :serial t
-  :components ((:file "written-form")
-               (:file "deduction-rules")
-               (:file "deduction")
-               (:file "source")))
-
 (defsystem "ledger-kernel/tests"
   :description "Self tests for ledger-kernel."
   :license "MIT"
-  :depends-on ("ledger-kernel/prover")
+  :depends-on ("ledger-kernel")
   :pathname "tests/"
   :serial t
   :components ((:file "framework")
                (:file "core-tests")
-               (:file "deduction-tests")
                (:file "side-condition-tests")
                (:file "vocabulary-tests")
                (:file "type-condition-tests")
                (:file "foundations-tests")
                (:file "persistence-tests")
                (:file "arithmetic-tests")
-               (:file "classical-logic-tests")
                (:file "memoization-tests")
                (:file "iota-tests")
                (:file "exists-elim-tests")
                (:file "function-definition-tests")
                (:file "connectives-tests")
-               (:file "zf-tests")
-               (:file "empty-set-tests")
                (:file "predicate-schema-tests")
-               (:file "peano-library-tests")
                (:file "debruijn-tests")
                (:file "run"))
   :perform (test-op (o c)

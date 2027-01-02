@@ -43,7 +43,7 @@ S v0 = S v0, an instance of IV.1. Accepted before FORMATION-CONSTANT-P.")
 (defun test-system-loaded-after-a-ledger ()
   "The same confusion in the other order: an untrusted .ledger first, the
 trusted .system on top."
-  (let ((pa-spec (read-system-spec-from-file (library-path "00-peano-arithmetic.system"))))
+  (let ((pa-spec (read-system-spec-from-file (system-file "00-peano-arithmetic.system"))))
     (expect "Peano arithmetic loads on the base system" (spec-refused-p pa-spec (fol-kernel)) nil)
     (expect "Attack: ... after a .ledger declared ZERO a variable -- must error"
             (spec-refused-p pa-spec (declare-variable-symbol (fol-kernel) 'zero)) t)
@@ -76,7 +76,7 @@ trusted .system on top."
               (check-k-proof (proof '(.forall v1 (.eq v1 zero))) pa) t)
       (expect "Attack: the same with the inner binder unnamed, reading v0 = 0 -- must reject"
               (check-k-proof (proof '(.forall (.eq v0 zero))) pa) nil))
-    (let ((connectives (bootstrap-kernel-from-spec-file (library-path "00-connectives.system")
+    (let ((connectives (bootstrap-kernel-from-spec-file (system-file "00-connectives.system")
                                                         :ledger ledger)))
       ;; Read as a substitution, (forall v0. v0 = v1)[v0/v1] is
       ;; forall z. z = v0; computed naively it is forall v0. v0 = v0.

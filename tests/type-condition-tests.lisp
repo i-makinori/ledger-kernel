@@ -37,15 +37,6 @@
     ((P10) (.to (.eq ?s ?t) (.to (.eq ?u ?v) (.eq (* ?s ?u) (* ?t ?v))))
      (?s term) (?t term) (?u term) (?v term))))
 
-(defparameter *zf-axiom-instances*
-  '(((ZF-SEPARATION)
-     (.forall v0 (.exists v1 (.forall v2 (.iff (.in v2 v1) (.and (.in v2 v0) ?a)))))
-     (?a wff))
-    ((ZF-REPLACEMENT)
-     (.forall v0 (.to (.forall v1 (.to (.in v1 v0) (.exists1 v2 ?a)))
-                      (.exists v3 (.forall v1 (.to (.in v1 v0) (.exists v2 (.and (.in v2 v3) ?a)))))))
-     (?a wff))))
-
 (defun expect-axiom-types-checked (instances ledger)
   "For each of INSTANCES: the good instance is accepted, and it is rejected
 with any one place holding an undeclared symbol or one of the other kind."
@@ -89,7 +80,4 @@ give P(0) |- forall x. P(x)."
     (expect-axiom-types-checked *logic-axiom-instances* pa)
     (expect-axiom-types-checked *peano-axiom-instances* pa)
     (test-constants-are-not-variables pa))
-  (expect-axiom-types-checked
-   *zf-axiom-instances*
-   (zf-ledger))
   (format t "~%Type-condition self-tests complete.~%"))

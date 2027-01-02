@@ -139,8 +139,7 @@ bound variable are now accepted as they are."
 (defun test-debruijn-schema-capture (ledger)
   "An atomic symbol stands for a formula that does not depend on the
 variables bound around it; dependence is written P(x)."
-  (let* ((ledger (extend-by-deduction
-                  ledger 'th-db-gen-a 'a '((0 A :hyp nil) (1 (.forall v0 A) :ir (gen 0 v0))))))
+  (let* ((ledger (with-lemmas ledger 'th-db-gen-a)))
     (expect "A -> forall v0 A, cited with A := (v1 = v1)"
             (check-k-proof '((0 (.to (.eq v1 v1) (.forall v3 (.eq v1 v1))) :th (th-db-gen-a))) ledger)
             t)
@@ -159,7 +158,7 @@ variables bound around it; dependence is written P(x)."
 order of first appearance; other pattern variables keep their names."
   (flet ((rule (kind name)
            (find name (entries-of-kind kind ledger) :key (lambda (e) (first (entry-payload e))))))
-    (let ((ledger (bootstrap-kernel-from-spec-file (library-path "00-connectives.system") :ledger ledger)))
+    (let ((ledger (bootstrap-kernel-from-spec-file (system-file "00-connectives.system") :ledger ledger)))
       (flet ((rule-in (ledger kind name)
                (find name (entries-of-kind kind ledger) :key (lambda (e) (first (entry-payload e))))))
         (let* ((ledger (bootstrap-kernel-from-spec

@@ -8,6 +8,7 @@
 ;;;; Environment variables (all optional):
 ;;;;   ADDRESS                 interface to listen on        (127.0.0.1)
 ;;;;   PORT                    port                           (8080)
+;;;;   LEDGER_LIBRARY          the library of theories        (../ledger-math-library)
 ;;;;   LEDGER_CHECK_TIMEOUT    seconds allowed per check      (20)
 ;;;;   LEDGER_MAX_CHECKS       checks running at once         (2)
 ;;;;   LEDGER_MAX_THREADS      connections served at once     (16)

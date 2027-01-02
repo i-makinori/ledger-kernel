@@ -14,15 +14,10 @@ summary. Returns T if every check passed (second value: (PASSED FAILED))."
              run-vocabulary-self-tests
              run-type-condition-self-tests
              run-foundations-self-tests
-             run-classical-logic-self-tests
              run-derived-entry-memoization-self-tests
              run-iota-self-tests
              run-exists-elim-self-tests
              run-function-definition-self-tests
              run-connectives-self-tests
-             run-zf-self-tests
-             run-empty-set-self-tests
              run-predicate-schema-self-tests
-             run-peano-library-self-tests
-             run-debruijn-self-tests
-             test-library-is-made-from-its-sources)))))
+             run-debruijn-self-tests)))))

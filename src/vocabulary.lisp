@@ -11,15 +11,18 @@
 ;;;   ABBREVIATIONS    -- alist head -> (PARAMETERS . BODY).
 ;;;   FORMATIONS       -- alist kind -> alist head -> formation entries, each
 ;;;                       as (ENTRY . STRUCTURAL-P).
+;;;   PLAIN-P          -- T if no formation rule mentions an @-form, so that what
+;;;                       is well-formed depends on the vocabulary alone.
 ;;;   LATEST           -- the last entry that changed the vocabulary.
 
 (defstruct (vocabulary (:constructor make-vocabulary
-                           (&key atoms variables schemas abbreviations formations latest)))
+                           (&key atoms variables schemas abbreviations formations (plain-p t) latest)))
   (atoms nil :read-only t)
   (variables nil :read-only t)
   (schemas nil :read-only t)
   (abbreviations nil :read-only t)
   (formations nil :read-only t)
+  (plain-p t :read-only t)
   (latest nil :read-only t))
 
 (defun formation-head (x)
@@ -66,6 +69,8 @@ a goal can never come back."
        :formations (if (member kind '(wff? term? var?) :test #'eq)
                        (add-formation (vocabulary-formations v) e)
                        (vocabulary-formations v))
+       :plain-p (and (vocabulary-plain-p v)
+                     (or (not (member kind '(wff? term? var?) :test #'eq)) (not (some-leaf #'at-symbol-p payload))))
        :latest e))))
 
 (defun formations-for (kind expr ledger)

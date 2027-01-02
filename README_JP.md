@@ -23,7 +23,7 @@ SBCL だけで動きます。理論は別のリポジトリ [ledger-math-library
 ```bash
 git clone https://github.com/i-makinori/ledger-kernel
 git clone https://github.com/i-makinori/ledger-math-library
-(cd ledger-math-library && sbcl --script tools/build.lisp)   # 証明（.ledger）を作る。最初に1度、1分ほど
+(cd ledger-math-library && sbcl --script tools/build.lisp)   # 証明（.ledger）を作る。最初に1度、10秒ほど
 cd ledger-kernel && sbcl
 ```
 
@@ -64,7 +64,7 @@ sbcl --non-interactive --eval '(require :asdf)' \
      --eval '(asdf:test-system :ledger-kernel)'
 ```
 
-410 件あり、このリポジトリだけで動きます。誤った証明が拒否されることを確かめる「攻撃」のテストを多く含みます。
+416 件あり、このリポジトリだけで動きます。誤った証明が拒否されることを確かめる「攻撃」のテストを多く含みます。
 
 ## 証明の書き方
 

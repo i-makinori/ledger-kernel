@@ -75,19 +75,50 @@ still coming from the cache."
     (let ((goal '((0 (.forall v0 (.to A (.to B A))) :th (memo-gen)))))
       (with-verdict-cache ()
         (expect "citing it with the cache on: accepted" (check-k-proof goal l) t)
-        (let ((cached (loop for key being the hash-keys of *verdicts*
-                            collect (entry-rule-name (find-if #'entry-p key)))))
+        (let ((cached (loop for answers being the hash-values of *verdicts*
+                            append (loop for (question) in answers
+                                         for e = (find-if #'entry-p question)
+                                         when (and e (derived-kind-p (entry-kind e)))
+                                           collect (entry-rule-name e)))))
           (expect "... its side-condition-free part, MEMO-FREE, was cached"
                   (member 'memo-free cached) t)
           (expect "... but MEMO-GEN itself, with its Gen, was not: it is re-verified each time"
                   (member 'memo-gen cached) nil)))
       (let ((*memoize-citations* nil))
         (expect "... and the verdict is the same with the cache off"
-                (check-k-proof goal l) t)))))
+                (check-k-proof goal l) t))
+      (let ((*memoize-citations* :all))
+        (expect "... and with everything remembered" (check-k-proof goal l) t)))))
+
+(defun test-remembered-formation ()
+  "Whether an expression is a wff is remembered too, but not where that can
+depend on the open hypotheses."
+  (let* ((l (fol-kernel))
+         (odd (bootstrap-kernel-from-spec
+               '((:wff-formation wff_odd? ((var? ?x) (@not-free-in-dependencies? ?x)) (wff? (odd ?x))))
+               :ledger l))
+         (line '(.to (odd v0) (.to (odd v0) (odd v0)))))
+    (expect "a formation rule with an @-condition: what is a wff is not remembered"
+            (and (vocabulary-plain-p (ledger-vocabulary l)) (not (vocabulary-plain-p (ledger-vocabulary odd))))
+            t)
+    (with-verdict-cache ()
+      (expect "(odd v0) is a wff while v0 is free in no hypothesis"
+              (check-k-proof `((0 ,line :axiom (II.1))) odd) t)
+      (expect "Attack: ... and not after one about v0 is assumed, though it was a wff before -- must reject"
+              (check-k-proof `((0 (.eq v0 v0) :hyp nil) (1 ,line :axiom (II.1))) odd) nil))
+    (expect "trees that differ only deep inside have different hashes"
+            (= (tree-hash '(a (b (c (d (e (f (g 1)))))))) (tree-hash '(a (b (c (d (e (f (g 2)))))))))
+            nil)
+    (expect "... and questions with the same hash are still told apart"
+            (let* ((*verdicts* (make-hash-table)) (one '(q 1)) (two '(q 2)))
+              (push (cons two :wrong) (gethash (tree-hash one) *verdicts*))
+              (eq (remembered one (lambda () :right)) :right))
+            t)))
 
 (defun run-derived-entry-memoization-self-tests ()
   "The verdict cache (memoization.lisp)."
   (test-derived-entry-memoization)
   (test-memoization-across-vocabulary-branches)
   (test-memoization-policy)
+  (test-remembered-formation)
   (format t "~%Derived-entry memoization self-tests complete.~%"))

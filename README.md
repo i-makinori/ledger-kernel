@@ -24,7 +24,7 @@ SBCL is all you need. The theories are in another repository, [ledger-math-libra
 ```bash
 git clone https://github.com/i-makinori/ledger-kernel
 git clone https://github.com/i-makinori/ledger-math-library
-(cd ledger-math-library && sbcl --script tools/build.lisp)   # make the proofs (.ledger): once, about a minute
+(cd ledger-math-library && sbcl --script tools/build.lisp)   # make the proofs (.ledger): once, about ten seconds
 cd ledger-kernel && sbcl
 ```
 
@@ -65,7 +65,7 @@ sbcl --non-interactive --eval '(require :asdf)' \
      --eval '(asdf:test-system :ledger-kernel)'
 ```
 
-There are 410 tests. They need nothing outside this repository. Many are "attacks": wrong proofs that must be rejected.
+There are 416 tests. They need nothing outside this repository. Many are "attacks": wrong proofs that must be rejected.
 
 ## Writing a proof
 

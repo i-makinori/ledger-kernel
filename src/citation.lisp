@@ -57,7 +57,7 @@ would let a proof reach later entries."
   (multiple-value-bind (renaming seed ok) (parse-citation-inst inst ledger)
     (when ok
       (let* ((proof (instantiate-proof (second (entry-payload e)) renaming))
-             (next (next-fresh-index seed proof premises conclusion))
+             (next (max (entry-fresh e) (next-fresh-index renaming seed premises conclusion)))
              (binds (match-schemas (append (proof-hypotheses proof) (list (proof-conclusion proof)))
                                    (append premises (list conclusion))
                                    ledger

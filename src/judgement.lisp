@@ -16,7 +16,17 @@
 ;;;              any loop passes through such a rule, so none is endless.
 
 (defun %judgement? (kind expr ledger &optional open-hyps (next (next-fresh-index expr)) seen)
-  "T iff the locally closed kernel form EXPR holds as a KIND judgement."
+  "T iff the locally closed kernel form EXPR holds as a KIND judgement.
+The answer for a compound EXPR is remembered: it depends on EXPR and the
+vocabulary alone, unless a formation rule mentions an @-form, which could
+depend on the open hypotheses."
+  (if (and (consp expr) (null seen) (vocabulary-plain-p (ledger-vocabulary ledger)))
+      (remembered (list kind expr (vocabulary-latest (ledger-vocabulary ledger)))
+                  (lambda () (formed-p kind expr ledger open-hyps next seen)))
+      (formed-p kind expr ledger open-hyps next seen)))
+
+(defun formed-p (kind expr ledger open-hyps next seen)
+  "%JUDGEMENT?, worked out."
   (or (declared-judgement-p kind expr ledger open-hyps next seen)
       (loop for (e . structural-p) in (formations-for kind expr ledger)
               thereis (if structural-p

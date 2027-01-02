@@ -12,13 +12,16 @@
 ;;;                  re-checked.
 ;;; ENTRY-MEMOIZABLE -- for TH, whether its re-verification may be
 ;;;                  answered from a cache (memoization.lisp).
+;;; ENTRY-FRESH   -- for TH, a number N such that no %N or above is in its
+;;;                  proof, so that a citation need not look for one.
 
-(defstruct (entry (:constructor %make-entry (k kind payload origin memoizable)))
+(defstruct (entry (:constructor %make-entry (k kind payload origin memoizable &optional (fresh 0))))
   (k 0 :type integer :read-only t)
   (kind nil :read-only t)
   (payload nil :read-only t)
   (origin nil :read-only t)
-  (memoizable nil :read-only t))
+  (memoizable nil :read-only t)
+  (fresh 0 :read-only t))
 
 ;;; Print only a summary; the default printer would dump whole proofs.
 (defmethod print-object ((e entry) stream)
@@ -86,7 +89,8 @@ bounded view."
     (error "LEDGER-APPEND: cannot append to a bound (read-only) ledger view."))
   (let* ((k (1+ (ledger-count ledger)))
          (e (%make-entry k kind payload origin
-                         (and (derived-kind-p kind) (memoizable-proof-p (second payload) ledger))))
+                         (and (derived-kind-p kind) (memoizable-proof-p (second payload) ledger))
+                         (if (derived-kind-p kind) (next-fresh-index payload) 0)))
          (by-kind (ledger-by-kind ledger))
          (by-name (ledger-by-name ledger))
          (name (and (citable-kind-p kind) (car payload))))

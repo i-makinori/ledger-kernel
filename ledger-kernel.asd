@@ -16,6 +16,7 @@
                (:file "abbreviation")
                (:file "meta")
                (:file "pattern")
+               (:file "remember")
                (:file "judgement")
                (:file "proof")
                (:file "schema")

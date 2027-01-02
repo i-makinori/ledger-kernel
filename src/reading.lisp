@@ -8,7 +8,7 @@
 ;;;
 ;;; The kernel only asks whether two symbols are the same one, so it does not
 ;;; care how a name is spelled. People do, and the rule is enforced here, where
-;;; text becomes symbols (and in web/safe-read.lisp, for the editor). A name
+;;; text becomes symbols (and, for the editor, in ledger-tools). A name
 ;;; consists of
 ;;;   0-9 a-z A-Z _ - . + * /
 ;;; and is not a number. Upper and lower case are the same. Three first

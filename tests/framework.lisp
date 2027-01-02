@@ -94,3 +94,23 @@ unless it has them already."
   (with-lemmas (declare-predicate-schema-symbol ledger 'p 1)
     'th-identity 'th-ex-falso 'th-modus-tollens 'th-hypothetical-syllogism 'th-dneg-elim
     'th-exists-intro 'th-exists-elim))
+
+(defun db->named (x ledger)
+  "A surface form of kernel form X, naming each binder with the first
+declared variable of LEDGER that is neither free in its body nor the name
+of an enclosing binder (a fresh %n if the declared ones run out)."
+  (let ((candidates (sigma-variable-symbols ledger)))
+    (labels ((pick (body outer)
+               (or (find-if (lambda (v) (and (not (member v outer :test #'eq))
+                                             (not (occurs-symbol-p v body))))
+                            candidates)
+                   (fresh-var (next-fresh-index body outer))))
+             (conv (x env)
+               (cond
+                 ((bvar-p x) (or (nth (second x) env) x))
+                 ((db-binder-p x)
+                  (let ((v (pick (second x) env)))
+                    (list (first x) v (conv (second x) (cons v env)))))
+                 ((consp x) (cons (conv (car x) env) (conv (cdr x) env)))
+                 (t x))))
+      (conv x nil))))

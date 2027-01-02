@@ -70,7 +70,7 @@ sbcl --non-interactive --eval '(require :asdf)' \
 sbcl --script tools/profile.lisp                     # time and memory per file, and the slow functions
 ```
 
-There are 507 kernel tests and 62 web tests. Many are "attacks": wrong proofs that must be rejected.
+There are 544 kernel tests and 63 web tests. Many are "attacks": wrong proofs that must be rejected.
 
 ## Writing a proof
 

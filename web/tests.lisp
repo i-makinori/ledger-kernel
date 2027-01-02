@@ -209,6 +209,9 @@
     (expect "safe-read: strings, quote and |...| are refused"
             (and (rejects "((0 \"x\" :hyp nil))") (rejects "((0 'a :hyp nil))") (rejects "((0 |a| :hyp nil))"))
             t)
+    (expect "safe-read: a token that is not spelled as a name is refused, known or not"
+            (and (rejects "((0 (.eq v0 a{1}) :hyp nil))") (rejects "((<= a :hyp nil))") (rejects "((0 x^2 :hyp nil))"))
+            t)
     (expect "safe-read: a lone dot is refused" (rejects "((0 . a))") t)
     (expect "safe-read: nesting beyond the limit is refused, not a stack overflow"
             (rejects (concatenate 'string (make-string 100000 :initial-element #\()

@@ -11,7 +11,7 @@
 ;;;;   kernel meta, pattern, judgement, proof, schema, memoization,
 ;;;;          citation, k-proof, admission
 ;;;;   tools  meta-theorem, deduction, sha256, foundations,
-;;;;          persistence, system-rules,
+;;;;          reading, persistence, system-rules,
 ;;;;          system-spec, function-definition, library: build or load
 ;;;;          ledgers; every derived entry passes the kernel. (The axioms
 ;;;;          and rules of a .system file are trusted.)

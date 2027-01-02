@@ -273,6 +273,7 @@ checks; extended, for one that also grows Sigma or the ledger itself)."
          (ledger (test-chained-module-loading ledger))
          (ledger (test-file-reader-safety ledger))
          (ledger (test-hostile-file-shapes ledger))
+         (ledger (test-names ledger))
          (ledger (test-review-regressions ledger))
          (ledger (test-backtracking-and-self-ref ledger))
          (ledger (test-failed-line-report ledger)))

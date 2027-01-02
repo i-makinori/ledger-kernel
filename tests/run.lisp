@@ -24,4 +24,5 @@ summary. Returns T if every check passed (second value: (PASSED FAILED))."
              run-empty-set-self-tests
              run-predicate-schema-self-tests
              run-peano-library-self-tests
-             run-debruijn-self-tests)))))
+             run-debruijn-self-tests
+             test-library-is-made-from-its-sources)))))

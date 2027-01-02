@@ -94,7 +94,7 @@
                 (and (eq (entry-kind e) 'abbreviation) (eq (entry-name e) 'empty)))
               t))
     (let* ((r (api-check zf "((0 (.forall v0 (.to (p v0) (q v0))) :hyp nil)
-                                 (1 (.to (.exists v0 (p v0)) (.exists v0 (q v0))) :th-ded (th-exists-mono-s1 0)))"))
+                                 (1 (.to (.exists v0 (p v0)) (.exists v0 (q v0))) :th (th-exists-mono-s1 0)))"))
            (line (aref (gethash "lines" r) 1)))
       (expect "links: api-check reports what each line cites"
               (let* ((cite (gethash "cite" line))
@@ -103,6 +103,15 @@
               t)
       (expect "links: api-check formulas carry segments"
               (plusp (length (gethash "segments" (gethash "formula" line)))) t))
+    (flet ((entry (name)
+             (api-entry zf (gethash "k" (find name (api-entries zf) :key (lambda (h) (gethash "name" h))
+                                                                    :test #'string=)))))
+      (expect "api-entry: a theorem made from a .proof file comes with what was written there"
+              (and (search "(:th-ded th-modus-tollens" (gethash "source" (entry "th-modus-tollens")))
+                   (null (gethash "source" (entry "th-zf-not-in-empty"))))
+              t)
+      (expect "api-entry: an implication names its theorem"
+              (equal (gethash "implicationOf" (entry "th-mt-step1/imp")) "th-mt-step1") t))
     (expect "links: entry summaries stay plain text (no markers)"
             (notany (lambda (h) (find (code-char 1) (gethash "text" h))) (api-entries zf)) t)))
 

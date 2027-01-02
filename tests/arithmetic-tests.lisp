@@ -63,9 +63,9 @@ instantiation of P3 (induction). Does not grow the ledger."
 (defun test-peano-induction-proof (ledger)
   "End to end: PROVE 0+x=x by genuine induction (P3), not just check that
 P3's schema type-checks -- a base case (P4), a step case discharged via
-CHECK-AND-EXTEND-BY-DEDUCTION-DIRECT (chaining IV.4/P5/P8, no expansion),
+CHECK-AND-EXTEND-BY-DEDUCTION (chaining IV.4/P5/P8, no expansion),
 GEN, then one MP against the P3 instance itself. Grows the ledger by
-three entries (the base fact, the step-case TH-DED lemma, and the final
+three entries (the base fact, the step-case lemma, and the final
 induction theorem)."
   (let* ((base-proof '((0 (.eq (+ zero zero) zero) :axiom (P4))))
          (ledger (check-and-extend ledger 'th 'th-zero-plus-zero base-proof))
@@ -83,16 +83,16 @@ induction theorem)."
                        (6 (.eq (+ zero (S v0)) (S v0)) :ir (MP 5 3)))))
     (expect "step-case ND proof (0+v0=v0 |- 0+S(v0)=S(v0)) checks"
             (check-k-proof step-proof ledger) t)
-    (let* ((ledger (check-and-extend-by-deduction-direct
+    (let* ((ledger (extend-by-deduction
                     ledger 'th-zero-plus-step step-hyp step-proof))
            (step-concl (list '.to step-hyp (proof-conclusion step-proof)))
            (full-proof
-             `((0 ,step-concl :th-ded (th-zero-plus-step))
+             `((0 ,step-concl :th (th-zero-plus-step))
                (1 (.forall v0 ,step-concl) :ir (Gen 0 v0))
                (2 (.to (.eq (+ zero zero) zero)
                        (.to (.forall v0 ,step-concl) (.forall v0 (.eq (+ zero v0) v0))))
                   :axiom (P3 v0 (.eq (+ zero v0) v0)))
-               (3 (.eq (+ zero zero) zero) :th-ded (th-zero-plus-zero))
+               (3 (.eq (+ zero zero) zero) :th (th-zero-plus-zero))
                (4 (.to (.forall v0 ,step-concl) (.forall v0 (.eq (+ zero v0) v0))) :ir (MP 2 3))
                (5 (.forall v0 (.eq (+ zero v0) v0)) :ir (MP 4 1)))))
       (expect "full induction proof of forall v0 (0+v0=v0) checks"

@@ -36,26 +36,26 @@
 from P(v1) conclude forall v0. P(v1) (Gen, v0 not free in the
 hypothesis). Instances that respect that are accepted; an instance that
 puts v0 into P is rejected, however it is requested."
-  (let ((ledger (check-and-extend-by-deduction-direct
+  (let ((ledger (extend-by-deduction
                  ledger 'th-test-vacuous-gen '(p v1)
                  '((0 (p v1) :hyp nil)
                    (1 (.forall v0 (p v1)) :ir (gen 0 v0))))))
     (expect "vacuous Gen lemma at P(y) := y = y"
-            (check-k-proof '((0 (.to (.eq v1 v1) (.forall v0 (.eq v1 v1))) :th-ded (th-test-vacuous-gen)))
+            (check-k-proof '((0 (.to (.eq v1 v1) (.forall v0 (.eq v1 v1))) :th (th-test-vacuous-gen)))
                            ledger)
             t)
     (expect "Attack: vacuous Gen lemma at P(y) := v0 = y (v0 captured) -- must reject"
-            (check-k-proof '((0 (.to (.eq v0 v1) (.forall v0 (.eq v0 v1))) :th-ded (th-test-vacuous-gen)))
+            (check-k-proof '((0 (.to (.eq v0 v1) (.forall v0 (.eq v0 v1))) :th (th-test-vacuous-gen)))
                            ledger)
             nil)
     (expect "Attack: the same capture requested explicitly via :inst -- must reject"
             (check-k-proof '((0 (.to (.eq v0 v1) (.forall v0 (.eq v0 v1)))
-                                :th-ded (th-test-vacuous-gen :inst ((p (v2) (.eq v0 v2))))))
+                                :th (th-test-vacuous-gen :inst ((p (v2) (.eq v0 v2))))))
                            ledger)
             nil)
     (expect "Attack: :inst replacing the Gen variable v0 by a non-variable -- must reject"
             (check-k-proof '((0 (.to (.eq v2 v1) (.forall (.iota v3 (.eq v3 v3)) (.eq v2 v1)))
-                                :th-ded (th-test-vacuous-gen :inst ((v0 (.iota v3 (.eq v3 v3)))))))
+                                :th (th-test-vacuous-gen :inst ((v0 (.iota v3 (.eq v3 v3)))))))
                            ledger)
             nil)
     ledger))
@@ -80,25 +80,25 @@ set: automatic and explicit instantiation, later vocabulary, attacks."
     (expect "th-exists-mono with set-theoretic P and Q"
             (check-k-proof '((0 (.to (.forall v0 (.to (.in v0 v1) (.in v0 v2)))
                                      (.to (.exists v0 (.in v0 v1)) (.exists v0 (.in v0 v2))))
-                                :th-ded (th-exists-mono)))
+                                :th (th-exists-mono)))
                            ledger) t)
     (expect "th-forall-mono with explicit P and Q"
             (check-k-proof '((0 (.to (.forall v0 (.to (.in v0 v1) (.in v0 v2)))
                                      (.to (.forall v0 (.in v0 v1)) (.forall v0 (.in v0 v2))))
-                                :th-ded (th-forall-mono :inst ((p (v3) (.in v3 v1)) (q (v3) (.in v3 v2))))))
+                                :th (th-forall-mono :inst ((p (v3) (.in v3 v1)) (q (v3) (.in v3 v2))))))
                            ledger) t)
     (expect "th-exists1-unique: two empty sets are equal, from E!y (y is empty)"
             (check-k-proof '((0 (.to (.exists1 v0 (.forall v3 (.neg (.in v3 v0))))
                                      (.to (.forall v3 (.neg (.in v3 v1)))
                                           (.to (.forall v3 (.neg (.in v3 v2))) (.eq v1 v2))))
-                                :th-ded (th-exists1-unique)))
+                                :th (th-exists1-unique)))
                            ledger) t)
     (expect "Attack: th-exists1-exists at P(y) := y = v4 (captures the lemma's witness v4) -- must reject"
-            (check-k-proof '((0 (.to (.exists1 v0 (.eq v0 v4)) (.exists v0 (.eq v0 v4))) :th-ded (th-exists1-exists)))
+            (check-k-proof '((0 (.to (.exists1 v0 (.eq v0 v4)) (.exists v0 (.eq v0 v4))) :th (th-exists1-exists)))
                            ledger) nil)
     (expect "... and accepted once the witness is moved out of the way: :inst ((v4 v3))"
             (check-k-proof '((0 (.to (.exists1 v0 (.eq v0 v4)) (.exists v0 (.eq v0 v4)))
-                                :th-ded (th-exists1-exists :inst ((v4 v3)))))
+                                :th (th-exists1-exists :inst ((v4 v3)))))
                            ledger) t)
     (expect "Attack: :inst P that does not produce the claimed formula -- must reject"
             (check-k-proof '((0 (.to (.forall v0 (.in v0 v3)) (.in v1 v2))
@@ -168,7 +168,7 @@ that comparison makes these citations succeed with the broken matcher.)"
                    nil)
            (expect "broken matcher: false 'forall z not(z in y) -> y = y2' still rejected"
                    (check-k-proof '((0 (.to (.forall v3 (.neg (.in v3 v1))) (.eq v1 v2))
-                                       :th-ded (th-exists1-unique)))
+                                       :th (th-exists1-unique)))
                                   ledger)
                    nil))
       (setf (symbol-function 'match-schema-atoms) orig))

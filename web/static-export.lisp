@@ -18,23 +18,28 @@
 
 (in-package :ledger-kernel)
 
-(defun write-text-file (path text)
+(defun write-text-file (path writer)
+  "Create PATH with what the function WRITER writes to the stream it is given."
   (ensure-directories-exist path)
   (with-open-file (out path :direction :output :if-exists :supersede
                             :external-format :utf-8)
-    (write-string text out))
+    (funcall writer out))
   path)
 
 (defun read-web-file (name)
   (uiop:read-file-string (web-file name) :external-format :utf-8))
 
-(defun static-world-data (world)
-  "Everything the UI asks about WORLD: the entry list and each entry."
-  (json-obj "entries" (api-entries world)
-            "entry" (apply #'json-obj
-                           (loop for e in (ledger-entries (world-ledger world))
-                                 append (list (princ-to-string (entry-k e))
-                                              (api-entry world (entry-k e)))))))
+(defun write-world-data (world out)
+  "Write everything the UI asks about WORLD as JavaScript: the entry list and
+each entry. It is large, so it goes out entry by entry."
+  (format out "window.LEDGER_STATIC.data[~A] = {\"entries\": " (encode-json-string (world-id world)))
+  (yason:encode (api-entries world) out)
+  (write-string ", \"entry\": {" out)
+  (loop for e in (ledger-entries (world-ledger world))
+        for separator = "" then ","
+        do (format out "~A~%\"~D\": " separator (entry-k e))
+           (yason:encode (api-entry world (entry-k e)) out))
+  (format out "}};~%"))
 
 (defun replace-once (html old new)
   "HTML with the first occurrence of OLD replaced by NEW."
@@ -62,26 +67,26 @@ relative asset paths, and the data loaded before the app."
      (and (plusp (length out)) (every #'alphanumericp out) out))))
 
 (defun static-site-files (worlds)
-  "The site as a list of (RELATIVE-PATH . TEXT)."
-  (list* (cons "index.html" (static-index-html))
-         (cons "app.js" (read-web-file "app.js"))
-         (cons "style.css" (read-web-file "style.css"))
-         (cons "data/worlds.js"
-               (format nil "window.LEDGER_STATIC = ~A;~%"
-                       (encode-json-string (json-obj "worlds" (api-worlds worlds)
-                                                     "generated" (iso-timestamp)
-                                                     "revision" (git-revision)
-                                                     "data" (json-obj)))))
-         (loop for w in worlds
-               collect (cons (format nil "data/~A.js" (world-id w))
-                             (format nil "window.LEDGER_STATIC.data[~A] = ~A;~%"
-                                     (encode-json-string (world-id w))
-                                     (encode-json-string (static-world-data w)))))))
+  "The site as a list of (RELATIVE-PATH . WRITER), for WRITE-TEXT-FILE."
+  (flet ((text (string) (lambda (out) (write-string string out))))
+    (list* (cons "index.html" (text (static-index-html)))
+           (cons "app.js" (text (read-web-file "app.js")))
+           (cons "style.css" (text (read-web-file "style.css")))
+           (cons "data/worlds.js"
+                 (text (format nil "window.LEDGER_STATIC = ~A;~%"
+                               (encode-json-string (json-obj "worlds" (api-worlds worlds)
+                                                             "generated" (iso-timestamp)
+                                                             "revision" (git-revision)
+                                                             "data" (json-obj))))))
+           (loop for w in worlds
+                 collect (let ((w w))
+                           (cons (format nil "data/~A.js" (world-id w))
+                                 (lambda (out) (write-world-data w out))))))))
 
 (defun export-static-site (directory &optional (worlds (load-worlds)))
   "Write the static site into DIRECTORY (created if needed; existing files
 of the same names are replaced). Returns DIRECTORY."
   (let ((dir (uiop:ensure-directory-pathname directory)))
-    (loop for (path . text) in (static-site-files worlds)
-          do (write-text-file (merge-pathnames path dir) text))
+    (loop for (path . writer) in (static-site-files worlds)
+          do (write-text-file (merge-pathnames path dir) writer))
     dir))

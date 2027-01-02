@@ -64,3 +64,18 @@ with ARITHMETIC, 00-peano-arithmetic.system on top. Seed vocabulary: atomic
 symbols A-H, variables v0-v5."
   (let ((ledger (load-files (base-system-files))))
     (if arithmetic (with-modules ledger "00-peano-arithmetic.system") ledger)))
+
+(defun fol-deduction-rules (&optional (clauses (read-forms-from-file (library-path "00-classical-logic.deduction"))))
+  "The Deduction Theorem of the base system, or the one CLAUSES give."
+  (add-deduction-clauses (make-deduction-rules) clauses (fol-kernel)))
+
+(defparameter *fol-deduction-rules* (fol-deduction-rules))
+
+(defun extend-by-deduction (ledger name hyp-formula raw-proof &optional (log (silent-log)))
+  "CHECK-AND-EXTEND-BY-DEDUCTION with the base system's rules."
+  (check-and-extend-by-deduction ledger *fol-deduction-rules* name hyp-formula raw-proof log))
+
+(defun source-refused-p (commands ledger &optional (rules *fol-deduction-rules*))
+  "T iff the COMMANDS of a .proof file cannot be made into theorems."
+  (handler-case (progn (replay-source commands ledger rules) nil)
+    (error () t)))

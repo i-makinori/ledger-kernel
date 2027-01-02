@@ -9,7 +9,6 @@
 ;;;   (:declare-variable-symbol SYM)
 ;;;   (:declare-predicate-schema-symbol SYM ARITY)
 ;;;   (:th     NAME RAW-PROOF)
-;;;   (:th-ded NAME HYP-FORMULA RAW-PROOF)
 ;;;   (:define-function-by-description NAME ARG-VARS Y-VAR Y2-VAR A-FORMULA
 ;;;                                    EXISTENCE-NAME UNIQUENESS-NAME)
 ;;;
@@ -27,21 +26,14 @@
 ;;; ordinary gates, so a corrupted or hand-edited file can fail to load
 ;;; but cannot smuggle in an unverified entry.
 
-(defun entry-source-payload (e)
-  "E's payload as it was written: (NAME PROOF) of a TH and (NAME HYP PROOF)
-of a TH-DED, with their own variable names, from the ORIGIN. Other entries'
-payloads are returned unchanged."
-  (let ((name (entry-rule-name e)) (written (rest (entry-origin e))))
-    (case (entry-kind e)
-      (th (list name (first written)))
-      (th-ded (list name (first written) (second written)))
-      (t (entry-payload e)))))
+(defun written-proof (e)
+  "The proof of theorem E as it was written, with its own variable names."
+  (second (entry-origin e)))
 
 (defun entry-command (e)
   "The command that rebuilds entry E, or NIL: a primitive entry comes back
-from its .system file, a definition's NAME-DEF from replaying the
-definition, which is saved once, at its abbreviation, and the implication of
-an inference law from replaying the theorem that needed it."
+from its .system file, and a definition's NAME-DEF from replaying the
+definition, which is saved once, at its abbreviation."
   (let ((origin (entry-origin e)) (payload (entry-payload e)))
     (if (eq (first origin) :primitive)
         (and (eq (entry-kind e) 'abbreviation) (by-description-command e))
@@ -49,9 +41,8 @@ an inference law from replaying the theorem that needed it."
           (atomic-wff-symbol (list :declare-atomic-wff-symbol payload))
           (variable-symbol (list :declare-variable-symbol payload))
           (predicate-schema-symbol (list* :declare-predicate-schema-symbol payload))
-          (th (unless (member (third origin) '(:by-description :implication-of))
-                (cons :th (entry-source-payload e))))
-          (th-ded (cons :th-ded (entry-source-payload e)))))))
+          (th (unless (eq (third origin) :by-description)
+                (list :th (entry-rule-name e) (written-proof e))))))))
 
 (defun by-description-command (e)
   "The (:DEFINE-FUNCTION-BY-DESCRIPTION ...) command recorded in the
@@ -73,8 +64,6 @@ admission order."
       (:declare-predicate-schema-symbol (apply #'declare-predicate-schema-symbol ledger args))
       (:th (destructuring-bind (name raw-proof) args
              (check-and-extend ledger 'th name raw-proof log)))
-      (:th-ded (destructuring-bind (name hyp-formula raw-proof) args
-                 (check-and-extend-by-deduction-direct ledger name hyp-formula raw-proof log)))
       (:define-function-by-description (apply #'define-function-by-description ledger args))
       (t (error "LEDGER-FROM-COMMANDS: unknown command ~S" command)))))
 

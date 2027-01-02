@@ -89,15 +89,7 @@
   (expect "Attack: declaring the constructor @subst as a meta-predicate -- must error"
           (spec-refused-p '((:meta-predicate @subst ?x ?t ?A))) t)
   (expect "Attack: declaration arguments that are not distinct pattern variables -- must error"
-          (spec-refused-p '((:meta-predicate @not-free-in? ?x ?x))) t)
-  (expect "Attack: a Deduction Theorem case using an undeclared side condition -- must error"
-          (spec-refused-p (append *bare-quantifier-spec*
-                                  '((:irule MP ((wff? ?A) (wff? ?B)) (((.to ?A ?B) ?A) nil :=> ?B))
-                                    (:meta-theorem deduction
-                                     (:discharge (@vdash ?H ?A) (.to ?H ?A))
-                                     (:case MP ((wff? ?H) (@not-free-in? ?H ?H))
-                                      (((@vdash ?H (.to ?A ?B)) (@vdash ?H ?A)) nil :=> (@vdash ?H ?B)))))))
-          t))
+          (spec-refused-p '((:meta-predicate @not-free-in? ?x ?x))) t))
 
 (defun run-side-condition-self-tests ()
   "Declared side conditions: (:meta-predicate ...) and (:meta-constructor ...)."

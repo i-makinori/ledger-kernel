@@ -49,10 +49,10 @@ that is checked here, once per line, and the matcher relies on it."
          (:hyp (%judgement? 'wff? (line-formula line) ledger nil next))
          (:axiom (rule-justifies-p 'axiom line proven open-hyps next ledger))
          (:ir (rule-justifies-p 'irule line proven open-hyps next ledger))
-         (t (let ((premises (cited-formulas (line-references line ledger) proven)))
-              (and (listp premises)
-                   (citation-instance line premises ledger :log log)
-                   t))))))
+         (:th (let ((premises (cited-formulas (line-references line ledger) proven)))
+                (and (listp premises)
+                     (citation-instance line premises ledger :log log)
+                     t))))))
 
 (defun rule-justifies-p (kind line proven open-hyps next ledger)
   "T iff some axiom or inference rule (KIND) of the name LINE cites yields

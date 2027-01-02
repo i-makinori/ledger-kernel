@@ -60,7 +60,7 @@
                    (second (entry-payload (car (last (ledger-entries l2))))))
             t)
     (expect "... while each keeps its own text for display and saving"
-            (equal (second (entry-source-payload (car (last (ledger-entries l2)))))
+            (equal (written-proof (car (last (ledger-entries l2))))
                    '((0 (.forall v5 (.eq v5 v5)) :hyp nil)))
             t)
     (expect "a theorem stated with v0 is cited at an alpha-variant written with v2"
@@ -139,13 +139,13 @@ bound variable are now accepted as they are."
 (defun test-debruijn-schema-capture (ledger)
   "An atomic symbol stands for a formula that does not depend on the
 variables bound around it; dependence is written P(x)."
-  (let* ((ledger (check-and-extend-by-deduction-direct
+  (let* ((ledger (extend-by-deduction
                   ledger 'th-db-gen-a 'a '((0 A :hyp nil) (1 (.forall v0 A) :ir (gen 0 v0))))))
     (expect "A -> forall v0 A, cited with A := (v1 = v1)"
-            (check-k-proof '((0 (.to (.eq v1 v1) (.forall v3 (.eq v1 v1))) :th-ded (th-db-gen-a))) ledger)
+            (check-k-proof '((0 (.to (.eq v1 v1) (.forall v3 (.eq v1 v1))) :th (th-db-gen-a))) ledger)
             t)
     (expect "Attack: A -> forall v1 A with A := (v1 = v1) (A would capture v1) -- must reject"
-            (check-k-proof '((0 (.to (.eq v1 v1) (.forall v1 (.eq v1 v1))) :th-ded (th-db-gen-a))) ledger)
+            (check-k-proof '((0 (.to (.eq v1 v1) (.forall v1 (.eq v1 v1))) :th (th-db-gen-a))) ledger)
             nil))
   ledger)
 

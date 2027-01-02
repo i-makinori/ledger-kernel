@@ -12,7 +12,6 @@
 ;;;   (:irule NAME CONDITIONS (PREMISE-PATTERNS EXTRA-PARAM-PATTERNS
 ;;;                            :=> CONCLUSION-PATTERN))
 ;;;   (:abbreviation (HEAD ?PARAMETER...) BODY)  -- see abbreviation.lisp
-;;;   (:meta-theorem deduction CLAUSE...)   -- see meta-theorem.lisp
 ;;;   (:meta-predicate @NAME ?ARG...)       -- see below
 ;;;   (:meta-constructor @NAME ?ARG...)
 ;;;
@@ -24,13 +23,10 @@
 ;;; declaring each before its first use, e.g.
 ;;;   (:meta-predicate @not-free-in? ?x ?A)
 ;;;   (:meta-constructor @subst ?x ?t ?A)
-;;; A rule, abbreviation or meta-theorem clause using an @-form its system
-;;; has not declared, or with the wrong number of arguments, is refused.
-;;; A system without a declaration simply cannot use that side condition,
-;;; as a system without (:meta-theorem deduction ...) cannot use the
-;;; Deduction Theorem. (@vdash ...) is not a meta-form but the notation of
-;;; the deduction clauses themselves. A new meta-form still needs new Lisp
-;;; code in the catalog.
+;;; A rule or abbreviation using an @-form its system has not
+;;; declared, or with the wrong number of arguments, is refused. A system
+;;; without a declaration simply cannot use that side condition. A new
+;;; meta-form still needs new Lisp code in the catalog.
 ;;;
 ;;; Trust: unlike .ledger theorems, .system entries are :PRIMITIVE,
 ;;; admitted by fiat with nothing to check them against. Loading one is
@@ -59,21 +55,23 @@ variables as written) and WRITTEN (the rule as written) go to its ORIGIN."
             (admit-primitive ledger kind sym note))
           symbols :initial-value ledger))
 
-(defun admit-rule (ledger kind note name conditions form &optional template)
-  "Admit a rule with abbreviations expanded (abbreviation.lisp) and its
-bound pattern variables made canonical. TEMPLATE, a Deduction Theorem
-case's proof template, is treated together with the rule and stored as the
-payload's fourth element."
-  (destructuring-bind (ec ef et)
-      (expand-abbreviations (list conditions form template) ledger :pattern t)
-    (check-meta-forms-declared (format nil "~(~A~) ~S" kind name) ec (list ef et) ledger)
-    (multiple-value-bind (c f map) (canonicalize-rule-binders name ec ef)
-      (admit-primitive ledger kind
-                       (list* name c f (and template (list (sublis map et))))
-                       note
+(defun normalize-rule (what name conditions form ledger)
+  "(VALUES conditions form map) of the rule NAME with abbreviations expanded
+(abbreviation.lisp) and its bound pattern variables made canonical, as MAP
+says. Signals an error, about WHAT, if it uses an undeclared meta-form."
+  (destructuring-bind (conditions form)
+      (expand-abbreviations (list conditions form) ledger :pattern t)
+    (check-meta-forms-declared (format nil "~A ~S" what name) conditions (list form) ledger)
+    (canonicalize-rule-binders name conditions form)))
+
+(defun admit-rule (ledger kind note name conditions form)
+  "Admit a rule (NORMALIZE-RULE)."
+  (multiple-value-bind (c f map)
+      (normalize-rule (string-downcase kind) name conditions form ledger)
+    (let ((written (sublis map (list conditions form))))
+      (admit-primitive ledger kind (list name c f) note
                        :source-names map
-                       :written (and (not (equal (list ec ef) (list conditions form)))
-                                     (list conditions form))))))
+                       :written (and (not (equal (list c f) written)) (list conditions form))))))
 
 (defun admit-formation (ledger kind note name conditions result-pattern)
   "Admit a formation rule (ADMIT-RULE)."
@@ -108,7 +106,6 @@ symbols, so that every binder in it is a kernel binder."
       (:irule (destructuring-bind (name conditions form) args
                 (admit-rule ledger 'irule note name conditions form)))
       (:abbreviation (apply #'admit-abbreviation ledger note args))
-      (:meta-theorem (apply #'admit-meta-theorem ledger note args))
       ((:meta-predicate :meta-constructor) (apply #'admit-meta-form ledger op note args))
       (t (error "Unknown .system directive ~S." directive)))))
 
@@ -135,48 +132,3 @@ BOOTSTRAP-KERNEL-FROM-SPEC and its OPTIONS."
 (defun read-system-spec-from-file (path)
   "The directives in PATH (READ-FORMS-FROM-FILE)."
   (read-forms-from-file path))
-
-;;; --- (:meta-theorem deduction ...) ------------------------------------
-
-(defun vdash-pattern-p (x)
-  "T iff X has the shape (@VDASH H A)."
-  (and (consp x) (eq (car x) '@vdash) (= (length x) 3)))
-
-(defun admit-meta-theorem (ledger note name &rest clauses)
-  "Admit the clauses of (:meta-theorem NAME CLAUSE...). Only DEDUCTION is
-known. Several directives may add cases; the discharge form is declared
-once."
-  (unless (eq name 'deduction)
-    (error "Unknown meta-theorem ~S (known: DEDUCTION)." name))
-  (reduce (lambda (ledger clause)
-            (case (car clause)
-              (:discharge (apply #'admit-discharge ledger note (cdr clause)))
-              (:case (apply #'admit-deduction-case ledger note (cdr clause)))
-              (t (error "Unknown meta-theorem clause ~S." clause))))
-          clauses :initial-value ledger))
-
-(defun admit-discharge (ledger note vdash formula)
-  "Admit (:discharge (@vdash ?H ?A) FORMULA)."
-  (unless (and (vdash-pattern-p vdash) (pat-var-p (second vdash)) (pat-var-p (third vdash)))
-    (error ":DISCHARGE needs (@vdash ?H ?A), got ~S." vdash))
-  (when (deduction-discharge-entry ledger)
-    (error "The Deduction Theorem's :DISCHARGE is already declared."))
-  (let ((expanded (expand-abbreviations formula ledger :pattern t)))
-    (check-meta-forms-declared "the Deduction Theorem's :DISCHARGE" nil (list expanded) ledger)
-    (admit-primitive ledger 'deduction-discharge (list vdash expanded) note)))
-
-(defun admit-deduction-case (ledger note name conditions form &optional proof-clause)
-  "Admit (:case NAME CONDITIONS (PREMISES EXTRAS :=> (@vdash ?H ?C))
-(:proof LINES)), every premise a (@vdash ...) pattern too; LINES is the
-case's proof template (meta-theorem.lisp)."
-  (unless (and (= (length form) 4) (eq (third form) :=>)
-               (listp (first form)) (every #'vdash-pattern-p (first form))
-               (listp (second form))
-               (vdash-pattern-p (fourth form)))
-    (error "Deduction case ~S must have the form ((@vdash ...)... EXTRAS :=> (@vdash ...)), ~
-            got ~S." name form))
-  (unless (and (consp proof-clause) (eq (car proof-clause) :proof)
-               (consp (second proof-clause)) (null (cddr proof-clause)))
-    (error "Deduction case ~S needs its proof template, (:proof (LINE...)); got ~S."
-           name proof-clause))
-  (admit-rule ledger 'deduction-case note name conditions form (second proof-clause)))

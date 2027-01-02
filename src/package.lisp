@@ -10,11 +10,13 @@
 ;;;;   data   tree, treap, ledger, vocabulary, debruijn, abbreviation
 ;;;;   kernel meta, pattern, judgement, proof, schema, memoization,
 ;;;;          citation, k-proof, admission
-;;;;   tools  meta-theorem, deduction, sha256, foundations,
+;;;;   tools  sha256, foundations,
 ;;;;          reading, persistence, system-rules,
 ;;;;          system-spec, function-definition, library: build or load
 ;;;;          ledgers; every derived entry passes the kernel. (The axioms
 ;;;;          and rules of a .system file are trusted.)
+;;;;
+;;;; prover/ (ledger-kernel/prover) makes proofs, and only calls the kernel.
 
 (defpackage :ledger-kernel
   (:use :cl)
@@ -23,7 +25,7 @@
            #:declare-atomic-wff-symbol #:declare-variable-symbol
            #:declare-predicate-schema-symbol
            #:judgement? #:check-k-proof
-           #:check-and-extend #:check-and-extend-by-deduction-direct
+           #:check-and-extend
            #:define-function-by-description
            #:make-log-config #:silent-log
            #:*memoize-citations* #:with-verdict-cache

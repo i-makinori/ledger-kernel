@@ -10,7 +10,7 @@
 ;;; (abbreviation.lisp):
 ;;;   NAME(x1,...,xn)  :=  (.iota y A(x1,...,xn,y))      "the y such that A"
 ;;; and the theorem NAME-DEF, A(x1,...,xn, NAME(x1,...,xn)), proved by the
-;;; IOTA rule from the two theorems. Nothing is added as an axiom: NAME is
+;;; axiom IOTA from the two theorems. Nothing is added as an axiom: NAME is
 ;;; expanded before the kernel sees it, and NAME-DEF is an ordinary checked
 ;;; theorem (cite it with :inst to use it at other arguments).
 
@@ -70,17 +70,24 @@ line CITED) to B by III.1 with each variable itself and MP. Returns
                          lines)
                   last)))))
 
-(defun definition-proof (existence existence-name uniqueness uniqueness-name arg-vars conclusion)
-  "The proof of NAME-DEF: strip the foralls off both theorems, then IOTA."
-  (multiple-value-bind (existence-lines existence-at) (strip-foralls-proof 2 existence arg-vars 0)
-    (let ((next (+ 2 (length existence-lines))))
+(defun definition-proof (arg-vars existence existence-name uniqueness uniqueness-name conclusion)
+  "The proof of NAME-DEF, CONCLUSION: strip the foralls of ARG-VARS off the
+theorems forall ARG-VARS. EXISTENCE and forall ARG-VARS. UNIQUENESS, then
+detach both from the axiom IOTA."
+  (let ((closed-existence (forall-prefix arg-vars existence))
+        (closed-uniqueness (forall-prefix arg-vars uniqueness)))
+    (multiple-value-bind (existence-lines existence-at)
+        (strip-foralls-proof 2 closed-existence arg-vars 0)
       (multiple-value-bind (uniqueness-lines uniqueness-at)
-          (strip-foralls-proof next uniqueness arg-vars 1)
-        (append (list (list 0 existence :th (list existence-name))
-                      (list 1 uniqueness :th (list uniqueness-name)))
-                existence-lines uniqueness-lines
-                (list (list (+ next (length uniqueness-lines)) conclusion
-                            :ir (list 'IOTA existence-at uniqueness-at))))))))
+          (strip-foralls-proof (+ 2 (length existence-lines)) closed-uniqueness arg-vars 1)
+        (let ((n (+ 2 (length existence-lines) (length uniqueness-lines)))
+              (rest (list '.to uniqueness conclusion)))
+          (append (list (list 0 closed-existence :th (list existence-name))
+                        (list 1 closed-uniqueness :th (list uniqueness-name)))
+                  existence-lines uniqueness-lines
+                  (list (list n (list '.to existence rest) :axiom '(IOTA))
+                        (list (+ n 1) rest :ir (list 'MP n existence-at))
+                        (list (+ n 2) conclusion :ir (list 'MP (+ n 1) uniqueness-at)))))))))
 
 (defun define-function-by-description (ledger name arg-vars y-var y2-var a-formula
                                         existence-name uniqueness-name)
@@ -90,9 +97,9 @@ such that A, and the theorem NAME-DEF. ARG-VARS are A-FORMULA's argument
 variables, Y-VAR its output variable; Y2-VAR is a distinct variable used
 only to state uniqueness."
   (check-definition-shape ledger name arg-vars y-var y2-var a-formula)
-  (let* ((existence (forall-prefix arg-vars (list '.exists y-var a-formula)))
+  (let* ((existence (list '.exists y-var a-formula))
          (uniqueness (forall-prefix
-                      (append arg-vars (list y-var y2-var))
+                      (list y-var y2-var)
                       (list '.to a-formula
                             (list '.to (subst y2-var y-var a-formula) (list '.eq y-var y2-var)))))
          (package (symbol-package name))
@@ -102,7 +109,8 @@ only to state uniqueness."
          (schema-a (sublis (acons y-var schema-y (mapcar #'cons arg-vars schema-xs)) a-formula)))
     (loop for (theorem formula what) in (list (list existence-name existence "existence")
                                               (list uniqueness-name uniqueness "uniqueness"))
-          unless (check-k-proof (list (list 0 formula :th (list theorem))) ledger)
+          unless (check-k-proof (list (list 0 (forall-prefix arg-vars formula) :th (list theorem)))
+                                ledger)
             do (error "DEFINE-FUNCTION-BY-DESCRIPTION: ~S does not establish the required ~
                        ~A schema~%  ~S" theorem what formula))
     (admit-theorem
@@ -115,7 +123,7 @@ only to state uniqueness."
                          (list :define-function-by-description name arg-vars y-var y2-var
                                a-formula existence-name uniqueness-name)))
      (intern (format nil "~A-DEF" (symbol-name name)) package)
-     (definition-proof existence existence-name uniqueness uniqueness-name arg-vars
+     (definition-proof arg-vars existence existence-name uniqueness uniqueness-name
        (substitute-named y-var (cons name arg-vars) a-formula))
      (silent-log)
      :by-description)))

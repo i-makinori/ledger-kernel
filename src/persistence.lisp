@@ -13,6 +13,9 @@
 ;;;   (:define-function-by-description NAME ARG-VARS Y-VAR Y2-VAR A-FORMULA
 ;;;                                    EXISTENCE-NAME UNIQUENESS-NAME)
 ;;;
+;;; The first command may be a record of what the others rest on,
+;;;   (:rests-on HASH ((KIND NAME...) ...))        -- see foundations.lisp
+;;;
 ;;; :PRIMITIVE entries are not written: they come from .system files, so
 ;;; a stream must be replayed onto a ledger bootstrapped from the same
 ;;; .system files. The exception is a DEFINE-FUNCTION-BY-DESCRIPTION
@@ -79,10 +82,20 @@ admission order."
                                         (ledger (error "LEDGER-FROM-COMMANDS: :LEDGER is required.")))
   "Replay COMMANDS in order onto LEDGER, which must carry the primitive base
 they were written against; it may also be an already-grown ledger, so
-separate files can be chained as modules."
-  (with-verdict-cache ()
-    (reduce (lambda (ledger command) (replay-command ledger command log))
-            commands :initial-value ledger)))
+separate files can be chained as modules. If the first command is a record,
+(:rests-on ...), it is checked against LEDGER before the others are replayed
+and against what they turn out to rest on afterwards (foundations.lisp)."
+  (let* ((record (and (consp (first commands)) (eq (car (first commands)) :rests-on)
+                      (first commands)))
+         (base (ledger-count ledger)))
+    (when record (check-record record ledger))
+    (let ((result (with-verdict-cache ()
+                    (reduce (lambda (ledger command) (replay-command ledger command log))
+                            (if record (rest commands) commands)
+                            :initial-value ledger))))
+      (when record
+        (check-record-complete record (nthcdr base (ledger-entries result)) result))
+      result)))
 
 (defun write-commands-to-file (commands path)
   "Write COMMANDS to PATH as plain S-expressions, one per line. *PACKAGE*
@@ -96,8 +109,12 @@ is bound to LEDGER-KERNEL so symbols read back as the same symbols."
   path)
 
 (defun write-ledger-to-file (ledger path)
-  "Write LEDGER's command stream (LEDGER-COMMANDS) to PATH."
-  (write-commands-to-file (ledger-commands ledger) path))
+  "Write LEDGER's command stream (LEDGER-COMMANDS) to PATH, preceded by the
+record of what it rests on."
+  (let ((own (remove-if (lambda (e) (and (eq (first (entry-origin e)) :primitive)
+                                         (not (by-description-p e))))
+                        (ledger-entries ledger))))
+    (write-commands-to-file (cons (module-record own ledger) (ledger-commands ledger)) path)))
 
 (defparameter *max-form-depth* 10000
   "Deepest car/cdr nesting accepted in a form read from a file. The

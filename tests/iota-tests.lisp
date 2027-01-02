@@ -62,12 +62,19 @@ structurally the way III.1's own (.forall ?x ?A) antecedent does)."
             nil)
     ledger))
 
-(defun test-iota-irule (ledger)
+(defun by-iota (m existence n uniqueness conclusion)
+  "Lines deriving CONCLUSION from EXISTENCE at line M and UNIQUENESS at line
+N by the axiom IOTA."
+  `((ax (.to ,existence (.to ,uniqueness ,conclusion)) :axiom (IOTA))
+    (half (.to ,uniqueness ,conclusion) :ir (MP ax ,m))
+    (the-x ,conclusion :ir (MP half ,n))))
+
+(defun test-iota-axiom (ledger)
   "The full worked example: derive UNIQ-FULL (any two things equal to v1
 are equal to each other, i.e. |- forall v2 forall v3 (v2=v1 -> (v3=v1 ->
 v2=v3))) via the same multi-step deduction-theorem-direct chaining
 pattern 05-classical-logic.ledger already uses for TH-RAA, then cite it
-alongside TH-EXISTS-V0-EQ-V1 as IOTA's two premises to conclude
+alongside TH-EXISTS-V0-EQ-V1 as IOTA's two antecedents to conclude
 (.iota v0 (.eq v0 v1)) = v1."
   (let* ((inner '((0 (.eq v2 v1) :hyp nil)
                   (1 (.eq v3 v1) :hyp nil)
@@ -91,37 +98,33 @@ alongside TH-EXISTS-V0-EQ-V1 as IOTA's two premises to conclude
     (expect "UNIQ-FULL is a real, re-citable ledger theorem (any two things =v1 are equal)"
             (check-k-proof '((0 (.forall v2 (.forall v3 (.to (.eq v2 v1) (.to (.eq v3 v1) (.eq v2 v3))))) :th (uniq-full))) ledger)
             t)
-    (expect "IOTA: from exists v0(v0=v1) and uniq-full, conclude (iota v0 (v0=v1)) = v1"
-            (check-k-proof '((0 (.exists v0 (.eq v0 v1)) :th (th-exists-v0-eq-v1))
-                              (1 (.forall v2 (.forall v3 (.to (.eq v2 v1) (.to (.eq v3 v1) (.eq v2 v3))))) :th (uniq-full))
-                              (2 (.eq (.iota v0 (.eq v0 v1)) v1) :ir (IOTA 0 1)))
-                            ledger)
-            t)
-    (expect "a hypothesis is not discharged through IOTA, which has no proof template -- must error"
-            (commands-refused-p
-             '((:th-ded th-iota-ded (.exists v0 (.eq v0 v1))
-                ((0 (.exists v0 (.eq v0 v1)) :hyp nil)
-                 (1 (.forall v2 (.forall v3 (.to (.eq v2 v1) (.to (.eq v3 v1) (.eq v2 v3))))) :th (uniq-full))
-                 (2 (.eq (.iota v0 (.eq v0 v1)) v1) :ir (IOTA 0 1)))))
-             ledger)
-            t)
-    (expect "Attack: IOTA citing the SAME line twice (existence as both premises) -- must reject"
-            (check-k-proof '((0 (.exists v0 (.eq v0 v1)) :th (th-exists-v0-eq-v1))
-                              (1 (.eq (.iota v0 (.eq v0 v1)) v1) :ir (IOTA 0 0)))
-                            ledger)
-            nil)
-    (expect "Attack: IOTA with existence/uniqueness premises SWAPPED -- must reject"
-            (check-k-proof '((0 (.exists v0 (.eq v0 v1)) :th (th-exists-v0-eq-v1))
-                              (1 (.forall v2 (.forall v3 (.to (.eq v2 v1) (.to (.eq v3 v1) (.eq v2 v3))))) :th (uniq-full))
-                              (2 (.eq (.iota v0 (.eq v0 v1)) v1) :ir (IOTA 1 0)))
-                            ledger)
-            nil)
-    (expect "Attack: IOTA citing a uniqueness formula about a DIFFERENT A than the existence line -- must reject"
-            (check-k-proof '((0 (.exists v0 (.eq v0 v5)) :hyp nil)
-                              (1 (.forall v2 (.forall v3 (.to (.eq v2 v1) (.to (.eq v3 v1) (.eq v2 v3))))) :th (uniq-full))
-                              (2 (.eq (.iota v0 (.eq v0 v5)) v1) :ir (IOTA 0 1)))
-                            ledger)
-            nil)
+    (let* ((ex '(.exists v0 (.eq v0 v1)))
+           (un '(.forall v2 (.forall v3 (.to (.eq v2 v1) (.to (.eq v3 v1) (.eq v2 v3))))))
+           (concl '(.eq (.iota v0 (.eq v0 v1)) v1))
+           (both `((0 ,ex :th (th-exists-v0-eq-v1)) (1 ,un :th (uniq-full)))))
+      (expect "IOTA: from exists v0(v0=v1) and uniq-full, conclude (iota v0 (v0=v1)) = v1"
+              (check-k-proof (append both (by-iota 0 ex 1 un concl)) ledger) t)
+      (expect "the Deduction Theorem through IOTA: |- exists v0 (v0=v1) -> (iota v0 (v0=v1)) = v1"
+              (check-k-proof
+               `((0 (.to ,ex ,concl) :th (th-iota-ded)))
+               (ledger-from-commands
+                `((:th-ded th-iota-ded ,ex
+                   ((0 ,ex :hyp nil) (1 ,un :th (uniq-full)) ,@(by-iota 0 ex 1 un concl))))
+                :ledger ledger))
+              t)
+      (expect "Attack: IOTA with existence in place of uniqueness -- must reject"
+              (check-k-proof (append both (by-iota 0 ex 0 ex concl)) ledger) nil)
+      (expect "Attack: IOTA with existence and uniqueness SWAPPED -- must reject"
+              (check-k-proof (append both (by-iota 1 un 0 ex concl)) ledger) nil)
+      (expect "Attack: IOTA with uniqueness about a DIFFERENT A than existence -- must reject"
+              (check-k-proof `((0 (.exists v0 (.eq v0 v5)) :hyp nil)
+                               (1 ,un :th (uniq-full))
+                               ,@(by-iota 0 '(.exists v0 (.eq v0 v5)) 1 un
+                                          '(.eq (.iota v0 (.eq v0 v5)) v1)))
+                             ledger)
+              nil)
+      (expect "Attack: IOTA for an A without uniqueness, its antecedent left out -- must reject"
+              (check-k-proof `((0 (.to ,ex ,concl) :axiom (IOTA))) ledger) nil))
     (let* ((A '(.to (.eq v0 v4) (.forall v4 (.eq v0 v4))))
            (existence (list '.exists 'v0 A))
            (uniqueness '(.forall v2 (.forall v3
@@ -130,12 +133,12 @@ alongside TH-EXISTS-V0-EQ-V1 as IOTA's two premises to conclude
                                    (.eq v2 v3)))))))
       (expect "Attack (capture-avoidance): IOTA where substituting the iota-term would capture a
 free variable under a nested same-named binder inside A -- @subst-ok? must block it"
-              (check-k-proof (list (list 0 existence :hyp nil)
-                                    (list 1 uniqueness :hyp nil)
-                                    (list 2 (list '.to (list '.eq (list '.iota 'v0 A) 'v4)
-                                                  (list '.forall 'v4 (list '.eq (list '.iota 'v0 A) 'v4)))
-                                          :ir '(IOTA 0 1)))
-                              ledger)
+              (check-k-proof `((0 ,existence :hyp nil)
+                               (1 ,uniqueness :hyp nil)
+                               ,@(by-iota 0 existence 1 uniqueness
+                                          `(.to (.eq (.iota v0 ,A) v4)
+                                                (.forall v4 (.eq (.iota v0 ,A) v4)))))
+                             ledger)
               nil))
     ledger))
 
@@ -145,6 +148,6 @@ and attack tests."
   (let* ((ledger (classical-logic-ledger (fol-kernel)))
          (ledger (test-iota-formation ledger))
          (ledger (test-axiom-iii3 ledger))
-         (ledger (test-iota-irule ledger)))
+         (ledger (test-iota-axiom ledger)))
     (declare (ignorable ledger))
     (format t "~%IOTA self-tests complete.~%")))

@@ -228,7 +228,7 @@ admitted only if that proof can be written out and checks."
             nil)
     (expect "Attack: a deduction case without a proof template -- must error"
             (spec-refused-p '((:meta-theorem deduction
-                               (:case IOTA ((wff? ?H) (wff? ?A))
+                               (:case DUP ((wff? ?H) (wff? ?A))
                                 (((@vdash ?H ?A)) nil :=> (@vdash ?H ?A)))))
                             l)
             t))

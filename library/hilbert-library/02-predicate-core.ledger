@@ -1,3 +1,9 @@
+(:rests-on "cbe365867a49fd2d1cce805296e68d2de0f75c71794cb553be64bf600a9ec1ca"
+ ((axiom ii.1 ii.2)
+  (irule mp)
+  (deduction-discharge)
+  (term? var-term)
+  (wff? wff_forall? wff_to?)))
 (:th-ded th-forall-swap (.forall v0 (.forall v1 a))
  ((0 (.forall v0 (.forall v1 a)) :hyp nil)
   (1 (.to (.forall v0 (.forall v1 a)) (.forall v1 a)) :axiom (iii.1 v0))

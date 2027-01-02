@@ -93,11 +93,6 @@ schemas contain ?-pattern variables."
   "Side conditions of an axiom / rule / formation schema, as written."
   (and (schematic-kind-p (entry-kind e)) (first (written-rule e))))
 
-(defun definition-entry-p (e)
-  "T for the theorem NAME-DEF that DEFINE-FUNCTION-BY-DESCRIPTION proves."
-  (let ((origin (entry-origin e)))
-    (and (eq (first origin) :derived) (eq (third origin) :by-description))))
-
 (defun auxiliary-name-p (name)
   "Entries generated as intermediate steps (PROVE-TAUTOLOGY's NAME.T1,
 NAME.CONTRA, ...; NAME-S1, NAME-STEP2, ...; induction pieces NAME-BASE,
@@ -118,14 +113,3 @@ NAME-STEP, NAME-IND)."
 implication of an inference law, which nobody wrote."
   (and (derived-kind-p (entry-kind e))
        (or (auxiliary-name-p (entry-name e)) (implication-entry-p e))))
-
-(defun find-cited-entry (line ledger)
-  "The entry that the justification of proof LINE refers to, or NIL."
-  (destructuring-bind (role by) (cddr line)
-    (and (consp by)
-         (first (entries-named (car by)
-                               (case role
-                                 (:axiom '(axiom))
-                                 (:ir '(irule))
-                                 ((:th :th-ded) '(th th-ded)))
-                               ledger)))))

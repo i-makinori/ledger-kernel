@@ -1,3 +1,9 @@
+(:rests-on "048851f90071e7b1738bd216d1e083f4cf8b038e427a721aadd564155011a16d"
+ ((axiom ii.1 ii.2)
+  (irule mp)
+  (deduction-discharge)
+  (term? var-term)
+  (wff? wff_to?)))
 (:th-ded th-identity a ((0 a :hyp nil)))
 (:th-ded th-hyp-syll-step1 a
  ((0 (.to b c) :hyp nil) (1 (.to a b) :hyp nil) (2 a :hyp nil)

@@ -11,8 +11,7 @@
 ;;;;
 ;;;; From these:
 ;;;;   FOUNDATIONS   the axioms, inference rules and definitions an entry
-;;;;                 ultimately rests on. For a TH-DED, those of its expansion
-;;;;                 too: discharging a hypothesis uses II.1, II.2, ...
+;;;;                 ultimately rests on (foundations.lisp)
 ;;;;   USED-BY       the entries that cite it -- an auxiliary entry (an
 ;;;;                 intermediate lemma such as NAME.T5 or NAME-S1) is
 ;;;;                 replaced by whatever uses IT, so counts are not inflated
@@ -30,13 +29,6 @@ afterwards."
   (foundations nil :read-only t)  ; k -> list of k
   (ledger nil :read-only t))
 
-(defun cited-numbers (proof ledger)
-  "The numbers of the entries that the lines of PROOF cite, each once."
-  (remove-duplicates (loop for line in proof
-                           for cited = (find-cited-entry line ledger)
-                           when cited collect (entry-k cited))
-                     :from-end t))
-
 (defun direct-citations (e ledger)
   "The numbers of the entries that E's proof as written, or a definition,
 cites."
@@ -45,27 +37,15 @@ cites."
           (loop for name in (last (by-description-command e) 2)
                 append (mapcar #'entry-k (derived-entries name ledger)))))
 
-(defun own-foundations (e cites foundations ledger)
-  "What E rests on, given the FOUNDATIONS of the earlier entries."
-  (let ((k (entry-k e)))
-    (cond
-      ((member (entry-kind e) '(axiom irule)) (list k))
-      ((derived-kind-p (entry-kind e))
-       (reduce #'union
-               (mapcar (lambda (c) (gethash c foundations))
-                       (union cites (cited-numbers (second (entry-payload e)) ledger)))
-               :initial-value (and (definition-entry-p e) (list k)))))))
-
 (defun build-deps (ledger)
-  "The citation graph of LEDGER. An entry only cites earlier ones, so one
-pass in admission order is enough."
-  (let ((cites (make-hash-table)) (cited-by (make-hash-table)) (foundations (make-hash-table)))
+  "The citation graph of LEDGER."
+  (let ((cites (make-hash-table)) (cited-by (make-hash-table)))
     (dolist (e (ledger-entries ledger))
       (let* ((k (entry-k e)) (cs (direct-citations e ledger)))
-        (setf (gethash k cites) cs
-              (gethash k foundations) (own-foundations e cs foundations ledger))
+        (setf (gethash k cites) cs)
         (dolist (c cs) (push k (gethash c cited-by)))))
-    (make-deps :cites cites :cited-by cited-by :foundations foundations :ledger ledger)))
+    (make-deps :cites cites :cited-by cited-by :foundations (foundations-table ledger)
+               :ledger ledger)))
 
 (defun entry-foundations (d k)
   "The numbers of the axioms, inference rules and definitions K rests on."

@@ -48,6 +48,7 @@ SBCL is all you need. Start `sbcl` at the root of the repository.
 | `check-and-extend-by-deduction-direct` | expand a proof of Γ, H ⊢ Φ into one of Γ ⊢ H → Φ and admit it |
 | `define-function-by-description` | define a function from existence and uniqueness theorems |
 | `write-ledger-to-file` | save a ledger as a `.ledger` file |
+| `foundations` | the axioms and inference rules a theorem rests on |
 
 ### Web UI
 
@@ -69,7 +70,7 @@ sbcl --non-interactive --eval '(require :asdf)' \
 sbcl --script tools/profile.lisp                     # time and memory per file, and the slow functions
 ```
 
-There are 477 kernel tests and 59 web tests. Many are "attacks": wrong proofs that must be rejected.
+There are 496 kernel tests and 62 web tests. Many are "attacks": wrong proofs that must be rejected.
 
 ## Writing a proof
 
@@ -112,6 +113,9 @@ The loading order is `*theories*` in `src/library.lisp`.
 - `.ledger` files. They are read as data only and every proof is re-verified, so a damaged file can only fail to
   load. Redeclaring a constant of the language such as `zero` as a variable, or writing the kernel's internal
   notation, is refused.
+- What it was proved from. A `.ledger` file can begin with a list of the axioms, rules, etc. that it rests on and the
+  SHA-256 of their contents. Loading compares them, and refuses the file on a different system. Every library file
+  has one.
 - Proofs made by tools, and function definitions.
 - The Deduction Theorem. A `th-ded` is an abbreviation: it is expanded into a proof that does not use the theorem,
   and that proof is checked. If it cannot be expanded, it is not admitted.
@@ -130,7 +134,7 @@ src/        the kernel and the loading tools (src/package.lisp says what each fi
 web/        the web UI; outside the kernel, it only reads ledgers
 library/    systems and theorems
 tests/      kernel tests
-tools/      server, static export, profiling, generator of the arithmetic library
+tools/      server, static export, profiling, records, generator of the arithmetic library
 backup/     removed features (never loaded)
 ```
 
@@ -141,5 +145,8 @@ backup/     removed features (never loaded)
 - Less laborious ways to write proofs (raw Hilbert proofs get long)
 - Updating `tools/generate-arithmetic-ledger.lisp`, which has not worked since ∃ became an abbreviation (the
   generated `08`–`10` are valid)
+
+After changing the library or a system, rewrite the records with `sbcl --script tools/seal-library.lisp` and look at
+the difference.
 
 MIT license.

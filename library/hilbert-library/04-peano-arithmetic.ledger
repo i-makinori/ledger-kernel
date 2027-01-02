@@ -1,3 +1,9 @@
+(:rests-on "fd88a4d8e985f553d2d650f99d491514339c10cdd7e9c4683c7f3cd4ccb9e015"
+ ((axiom ii.1 ii.2 iv.4 p3 p4 p5 p8)
+  (irule gen mp)
+  (deduction-discharge)
+  (term? plus-term succ-term var-term zero-term)
+  (wff? wff_eq? wff_forall? wff_to?)))
 (:th th-zero-plus-zero ((0 (.eq (+ zero zero) zero) :axiom (p4))))
 (:th-ded th-zero-plus-step (.eq (+ zero v0) v0)
  ((0 (.eq (+ zero v0) v0) :hyp nil)

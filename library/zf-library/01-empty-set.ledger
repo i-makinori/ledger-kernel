@@ -1,3 +1,10 @@
+(:rests-on "b724d479ef260f0c53b7a056ea2372ec364e3f53d68c36cb4b81e0582109e26f"
+ ((axiom ii.1 ii.2 ii.3 iii.1 iii.2 iota iv.1 zf-extensionality zf-separation)
+  (irule gen mp)
+  (deduction-discharge)
+  (abbreviation .and .exists .iff)
+  (term? iota-term var-term)
+  (wff? wff_eq? wff_forall? wff_in? wff_neg? wff_to?)))
 ;;; 01-empty-set.ledger
 ;;;
 ;;; The empty set: existence, uniqueness, the definition of the constant

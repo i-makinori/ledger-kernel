@@ -77,10 +77,35 @@ Lisp reader does not distinguish case, so this is display only."
         (*print-pretty* nil))
     (bv-case (prin1-to-string x))))
 
+(defun plain-name-p (sym)
+  "T iff SYM's name can be shown as it is without being taken for something
+else: letters, digits and a few signs, in upper case as the reader gives
+them. So |one| is not shown like ONE, nor |0 = S(0)| like a formula."
+  (let ((name (symbol-name sym)))
+    (and (string/= name "")
+         (notevery #'digit-char-p name)
+         (every (lambda (c) (find c "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./?!@%")) name))))
+
+(defun barred-name (sym)
+  "SYM's name between bars, every character that is not printable ASCII given
+by its code: letters of other scripts can look the same."
+  (with-output-to-string (out)
+    (write-char #\| out)
+    (loop for c across (symbol-name sym)
+          do (if (char<= #\Space c #\~)
+                 (write-char c out)
+                 (format out "\\u{~X}" (char-code c))))
+    (write-char #\| out)))
+
+(defun name-text (x)
+  "An entry's name X as shown in lists."
+  (if (and x (symbolp x) (not (plain-name-p x))) (barred-name x) (render-sexp x)))
+
 (defun symbol-text (sym ledger)
   "How the symbol SYM is written."
   (let ((name (symbol-name sym)))
     (cond
+      ((not (plain-name-p sym)) (barred-name sym))
       ((bound-pattern-variable-name-p sym)
        (concatenate 'string "?bV" (subscript-digits (subseq name 3))))
       ((pat-var-p sym) name)

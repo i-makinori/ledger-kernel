@@ -177,12 +177,30 @@ that comparison makes these citations succeed with the broken matcher.)"
             t)
     ledger))
 
+(defun test-forall-swap ()
+  "TH-FORALL-SWAP says something: the two sides are different formulas."
+  (let ((ledger (with-modules (connectives-ledger) "01-propositional-core.ledger" "02-predicate-core.ledger"))
+        (both '(.forall v0 (.forall v1 (.to (.eq v0 v2) (.eq v1 v3)))))
+        (swapped '(.forall v1 (.forall v0 (.to (.eq v0 v2) (.eq v1 v3))))))
+    (expect "th-forall-swap is not of the form H -> H"
+            (let ((phi (proof-conclusion (second (entry-payload (first (derived-entries 'th-forall-swap ledger)))))))
+              (equal (second phi) (third phi)))
+            nil)
+    (expect "th-forall-swap, its instance found automatically"
+            (check-k-proof `((0 (.to ,both ,swapped) :th (th-forall-swap))) ledger) t)
+    (expect "Attack: th-forall-swap used to swap the variables and not the quantifiers -- must reject"
+            (check-k-proof `((0 (.to ,both (.forall v0 (.forall v1 (.to (.eq v0 v3) (.eq v1 v2)))))
+                                :th (th-forall-swap)))
+                           ledger)
+            nil)))
+
 (defun run-predicate-schema-self-tests ()
   "Predicate schema symbols, :INST, vocabulary visibility, and
 library/hilbert-library/07-quantifier-schemas.ledger."
   (let* ((ledger (connectives-ledger))
          (ledger (test-predicate-schema-declarations ledger)))
     (test-predicate-schema-soundness ledger))
+  (test-forall-swap)
   (test-quantifier-schema-library (zf-logic-ledger))
   (test-equality-checks-guard-matching (zf-logic-ledger))
   (format t "~%Predicate-schema self-tests complete.~%"))

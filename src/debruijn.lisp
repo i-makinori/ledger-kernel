@@ -109,16 +109,17 @@ rules later as it always did.
 EXPAND NIL skips abbreviation expansion; only for display, where an
 entry is shown as written."
   (labels ((conv (x env)
+             (map-list-parts (lambda (x) (conv x env)) (lambda (x) (end x env)) x))
+           (end (x env)
              (cond
                ((symbolp x)
                 (let ((pos (position x env :test #'eq)))
-                  (if pos (bvar pos) x)))
+                  (values (if pos (bvar pos) x) t)))
+               ((atom x) (values x t))
                ((and (named-binder-p x)
                      (or (variable-p (second x) ledger)
                          (bound-pattern-variable-name-p (second x))))
-                (list (first x) (conv (third x) (cons (second x) env))))
-               ((consp x) (cons (conv (car x) env) (conv (cdr x) env)))
-               (t x))))
+                (values (list (first x) (conv (third x) (cons (second x) env))) t)))))
     ;; Abbreviations are expanded first, so the kernel only ever sees a
     ;; system's primitive symbols (abbreviation.lisp).
     (conv (if expand (expand-abbreviations x ledger) x) nil)))

@@ -11,6 +11,17 @@
 walk built on it returns the parts it did not change, not copies."
   (if (and (eq a (car x)) (eq d (cdr x))) x (cons a d)))
 
+(defun map-list-parts (fn end x)
+  "X with FN applied to its elements. END is asked at X and at each of its
+tails: if its second value is true, the first one stands for that tail and
+the walk stops. An atom must end it. The walk loops along the list, so the
+length of a proof costs no stack."
+  (loop with done = nil
+        for tail = x then (cdr tail)
+        do (multiple-value-bind (value end-p) (funcall end tail)
+             (when end-p (return (revappend done value))))
+           (push (funcall fn (car tail)) done)))
+
 (defun some-leaf (pred tree)
   "The first true value of PRED on the leaves (atoms) of TREE, or NIL."
   (if (consp tree)

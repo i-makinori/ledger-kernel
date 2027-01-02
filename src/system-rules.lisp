@@ -140,14 +140,16 @@ declaration is harmless and allowed."
 
 (defun check-formation-symbols (name result-pattern ledger)
   "Signal an error if the formation rule NAME gives a place in the
-language to a symbol that LEDGER has as a variable or an abbreviation. An
-atomic wff is let through: A-H are seeded by default, a theory may well
-call a constant E, and a citation that instantiates it is re-verified."
+language to a symbol that LEDGER has as something else. Were S a predicate
+schema as well, (S v0) would be both a term and a formula. This includes
+the atomic wffs A-H that every ledger starts with."
   (let ((clash (some-leaf (lambda (x)
                             (and x (symbolp x)
-                                 (or (variable-p x ledger) (abbreviation-head-p x ledger))
+                                 (or (variable-p x ledger) (abbreviation-head-p x ledger)
+                                     (atomic-wff-symbol-p x ledger)
+                                     (predicate-schema-arity x ledger))
                                  x))
                           (second result-pattern))))
     (when clash
-      (error "The formation rule ~S uses ~S, which is already a variable or an abbreviation."
+      (error "The formation rule ~S uses ~S, which already has another role in this ledger."
              name clash))))

@@ -27,6 +27,7 @@
                (:file "deduction")
                (:file "sha256")
                (:file "foundations")
+               (:file "reading")
                (:file "persistence")
                (:file "system-rules")
                (:file "system-spec")

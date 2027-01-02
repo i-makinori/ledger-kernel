@@ -16,9 +16,15 @@
 (defun line-role (line) (third line))
 (defun line-by (line) (fourth line))
 
+(defun name-p (x)
+  "T iff X can name a theorem or a proof line: a symbol that is no marker."
+  (and x (symbolp x) (not (keywordp x))))
+
 (defun proof-line-p (x)
-  "T iff X has the shape of a proof line."
+  "T iff X has the shape of a proof line, numbered by a non-negative integer
+or a name."
   (and (proper-list-p x) (= (length x) 4)
+       (or (typep (line-number x) '(integer 0)) (name-p (line-number x)))
        (or (eq (line-role x) :hyp)
            (and (consp (line-by x)) (proper-list-p (line-by x))))))
 

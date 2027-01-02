@@ -38,6 +38,8 @@
     ((char= (char token 0) #\:)
      (multiple-value-bind (sym status) (find-symbol (string-upcase (subseq token 1)) :keyword)
        (if status sym (safe-read-fail "Unknown keyword ~A." token))))
+    ((not (written-name-p (string-upcase token)))
+     (safe-read-fail "~A is not a name. Names consist of 0-9 a-z _ - . + * /" token))
     (t
      (multiple-value-bind (sym status) (find-symbol (string-upcase token) :ledger-kernel)
        (if status sym (safe-read-fail "Unknown symbol ~A (not declared in any loaded system)." token))))))

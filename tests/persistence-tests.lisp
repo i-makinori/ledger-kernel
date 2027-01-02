@@ -136,9 +136,18 @@ load with an ordinary error, never exhaust the stack or hang."
                      in '(("quotes" "'x") ("#. after a comment" "#|(|##.(x)") ("a comma" "(:th x,y ())"))
                    do (expect (format nil "Attack: ~A in a .ledger file -- must be refused" what)
                               (load-text text) :refused))
+             (loop for name in '("x{1}" "x^2" "x[0]" "a=b" "a:b" "cl-user::v0" "|x|" "a\\b" "1.5" "1/2" "-1"
+                                 "\"x\"" "?" "%x" "x~" "#(1)")
+                   do (expect (format nil "Attack: declaring ~A a variable in a .ledger file -- must be refused" name)
+                              (load-text (format nil "(:declare-variable-symbol ~A)" name)) :refused))
+             (expect (format nil "Attack: a Greek capital alpha, which looks like A -- must be refused")
+                     (load-text (format nil "(:declare-variable-symbol ~A)" (code-char #x391))) :refused)
+             (loop for name in '("x_1" "x-max" "x.1" "1+" "a/b" "2nd" "a*")
+                   do (expect (format nil "~A is a name" name)
+                              (load-text (format nil "(:declare-variable-symbol ~A)" name)) :loaded))
              (expect "comments may hold parentheses, quotes and #"
                      (load-text "; it's (#1
-#| (( ' #| , |# |# (:th |(;| ((0 (.to A (.to B A)) :axiom (II.1))))")
+#| (( ' #| , |# |# (:th th-commented ((0 (.to A (.to B A)) :axiom (II.1))))")
                      :loaded)
              (expect "Attack: a formula with 1500 negations in a .ledger file -- must be refused"
                      (load-text (format nil "(:th th-deep ((0 ~{~A~}A~{~A~} :hyp nil)))"
@@ -154,6 +163,20 @@ load with an ordinary error, never exhaust the stack or hang."
                      :loaded))
         (ignore-errors (delete-file path))))
     ledger))
+
+(defun test-names (ledger)
+  "The kernel's own check: theorems are named by symbols, and lines by
+symbols or non-negative integers."
+  (flet ((proof (number) `((,number (.to A (.to B A)) :axiom (II.1)))))
+    (dolist (name '("th" 1 nil :th #(1)))
+      (expect (format nil "Attack: a theorem named ~S -- must error" name)
+              (handler-case (progn (check-and-extend ledger 'th name (proof 0)) nil) (error () t)) t))
+    (dolist (number '(#(1 2) "1" -1 1.5 nil :hyp (1)))
+      (expect (format nil "Attack: a line numbered ~S -- must reject" number)
+              (check-k-proof (proof number) ledger) nil))
+    (expect "lines may be numbered by an integer or a name"
+            (and (check-k-proof (proof 0) ledger) (check-k-proof (proof 'step-1) ledger)) t))
+  ledger)
 
 (defun test-review-regressions (ledger)
   "Raw indices in written input, reserved symbols, and payloads that are

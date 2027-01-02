@@ -70,7 +70,7 @@ sbcl --non-interactive --eval '(require :asdf)' \
 sbcl --script tools/profile.lisp                     # time and memory per file, and the slow functions
 ```
 
-There are 544 kernel tests and 63 web tests. Many are "attacks": wrong proofs that must be rejected.
+There are 558 kernel tests and 65 web tests. Many are "attacks": wrong proofs that must be rejected.
 
 ## Writing a proof
 
@@ -116,9 +116,9 @@ The loading order is `*theories*` in `src/library.lisp`.
 - What it was proved from. A `.ledger` file can begin with a list of the axioms, rules, etc. that it rests on and the
   SHA-256 of their contents. Loading compares them, and refuses the file on a different system. Every library file
   has one.
-- Proofs made by tools, and function definitions.
-- The Deduction Theorem. A `th-ded` is an abbreviation: it is expanded into a proof that does not use the theorem,
-  and that proof is checked. If it cannot be expanded, it is not admitted.
+- Proofs made by tools, and function definitions. The library's `.ledger` files are made from the `.proof` files
+  people write. Those may use the Deduction Theorem; `prover/` turns it into ordinary steps, and the kernel does not
+  know it.
 
 **Trusted**
 - The kernel's code (`src/`).
@@ -131,10 +131,11 @@ second, independent checker yet.
 
 ```
 src/        the kernel and the loading tools (src/package.lisp says what each file is for)
+prover/     makes .ledger files from .proof files; outside the kernel, not trusted
 web/        the web UI; outside the kernel, it only reads ledgers
-library/    systems and theorems
+library/    systems (.system), proofs as written (.proof) and as checked (.ledger)
 tests/      kernel tests
-tools/      server, static export, profiling, records, generator of the arithmetic library
+tools/      server, static export, profiling, making the library, generator of the arithmetic library
 backup/     removed features (never loaded)
 ```
 
@@ -142,7 +143,7 @@ backup/     removed features (never loaded)
 
 Open problems and plans are in [todo.md](todo.md) (Japanese).
 
-After changing the library or a system, rewrite the records with `sbcl --script tools/seal-library.lisp` and look at
-the difference.
+After changing a `.proof`, `.deduction` or `.system` file, make the `.ledger` files again with
+`sbcl --script tools/build-library.lisp` and look at the difference.
 
 MIT license.

@@ -15,7 +15,7 @@
 
 (defun schematic-kind-p (kind)
   "Kinds whose payload is (NAME CONDITIONS FORM)."
-  (member kind '(axiom irule deduction-case wff? term? var?) :test #'eq))
+  (member kind '(axiom irule wff? term? var?) :test #'eq))
 
 (defun entry-name (e)
   (let ((payload (entry-payload e)))
@@ -23,12 +23,9 @@
           ((eq (entry-kind e) 'abbreviation) (car (first payload))) ; the head
           (t (first payload)))))
 
-(defun written-derivation (e ledger)
-  "(VALUES proof discharged-hypothesis) of TH / TH-DED entry E as written."
-  (destructuring-bind (name . parts) (entry-source-payload e)
-    (declare (ignore name))
-    (let ((parts (mapcar (lambda (x) (named->db x ledger :expand nil)) parts)))
-      (values (car (last parts)) (and (rest parts) (first parts))))))
+(defun displayed-proof (e ledger)
+  "The proof of theorem E as written, in kernel form without expansion."
+  (named->db (written-proof e) ledger :expand nil))
 
 (defun written-rule (e)
   "(CONDITIONS FORM) of rule-like entry E as written, with its bound
@@ -47,15 +44,11 @@ pattern variables named as registered (?BVn)."
 (defun entry-proof (e ledger)
   "The proof of a derived entry, for display, or NIL."
   (when (derived-kind-p (entry-kind e))
-    (let ((proof (written-derivation e ledger)))
+    (let ((proof (displayed-proof e ledger)))
       (flet ((show-argument (x) (if (assoc x proof :test #'equal) x (db->bv-named x))))
         (loop for (number formula role by) in proof
               collect (list number (db->bv-named formula) role
                             (if (consp by) (cons (car by) (mapcar #'show-argument (cdr by))) by)))))))
-
-(defun entry-discharged (e ledger)
-  "The hypothesis a TH-DED entry discharges, for display."
-  (db->bv-named (nth-value 1 (written-derivation e ledger))))
 
 (defun entry-statement (e ledger)
   "(VALUES PREMISES CONCLUSION) -- what the entry asserts. PREMISES are the
@@ -66,21 +59,15 @@ schemas contain ?-pattern variables."
          (form (and (schematic-kind-p kind) (second (written-rule e)))))
     (flet ((pattern (x) (display-pattern x payload)))
       (case kind
-        ((th th-ded)
-         (multiple-value-bind (proof hyp) (written-derivation e ledger)
-           (let ((premises (proof-hypotheses proof)) (conclusion (proof-conclusion proof)))
-             (when (eq kind 'th-ded)
-               (setf premises (remove hyp premises :test #'equal)
-                     conclusion (discharge-formula hyp conclusion ledger)))
-             (values (mapcar #'db->bv-named premises) (db->bv-named conclusion)))))
+        (th (let ((proof (displayed-proof e ledger)))
+              (values (mapcar #'db->bv-named (proof-hypotheses proof))
+                      (db->bv-named (proof-conclusion proof)))))
         ;; An abbreviation reads as HEAD := BODY, as written.
         (abbreviation
          (destructuring-bind (head body) (or (getf (cdr (entry-origin e)) :written) payload)
            (values (list head) body)))
-        ;; The discharge declaration reads as (@vdash ?H ?A) => its formula.
-        (deduction-discharge (values (list (first payload)) (second payload)))
         (axiom (values nil (pattern (second form))))
-        ((irule deduction-case)
+        (irule
          (values (mapcar #'pattern (first form)) (pattern (car (last form)))))
         ((wff? term? var?) (values nil (pattern form)))
         (predicate-schema-symbol
@@ -108,8 +95,18 @@ NAME-STEP, NAME-IND)."
                (and pos (< (+ pos 2) (length s))
                     (every #'digit-char-p (subseq s (+ pos 2)))))))))
 
-(defun entry-aux-p (e)
-  "An intermediate lemma of some other proof (see AUXILIARY-NAME-P), or the
-implication of an inference law, which nobody wrote."
+(defun implication-of (e ledger)
+  "The name of the theorem whose implication E is (prover/source.lisp: E's
+name is that name with /IMP after it), or NIL."
   (and (derived-kind-p (entry-kind e))
-       (or (auxiliary-name-p (entry-name e)) (implication-entry-p e))))
+       (let* ((name (symbol-name (entry-name e))) (end (- (length name) 4)))
+         (and (plusp end) (string= "/IMP" name :start2 end)
+              (let ((law (find-symbol (subseq name 0 end) :ledger-kernel)))
+                (and law (derived-entries law ledger) law))))))
+
+(defun entry-aux-p (e ledger)
+  "T for an intermediate lemma of some other proof (AUXILIARY-NAME-P), and
+for the implication of another theorem."
+  (and (derived-kind-p (entry-kind e))
+       (or (auxiliary-name-p (entry-name e)) (implication-of e ledger))
+       t))

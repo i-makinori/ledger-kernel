@@ -12,19 +12,19 @@ const state = {
 };
 
 const KIND_GROUPS = {
-  theorem: ["th", "th-ded"],
+  theorem: ["th"],
   axiom: ["axiom"],
   rule: ["irule"],
   formation: ["wff?", "term?", "var?"],
   symbol: ["atomic-wff-symbol", "variable-symbol", "predicate-schema-symbol"],
 };
 const KIND_LABELS = {
-  "th": "定理", "th-ded": "定理（演繹）",
+  "th": "定理",
   "axiom": "公理", "irule": "推論規則", "wff?": "論理式の形成", "term?": "項の形成",
   "var?": "変数の形成", "atomic-wff-symbol": "命題記号", "variable-symbol": "変数",
   "predicate-schema-symbol": "述語スキーマ",
 };
-const ROLE_LABELS = { hyp: "仮定", axiom: "公理", ir: "規則", th: "定理", "th-ded": "定理" };
+const ROLE_LABELS = { hyp: "仮定", axiom: "公理", ir: "規則", th: "定理" };
 
 // --- small helpers ------------------------------------------------------------
 
@@ -202,13 +202,15 @@ async function showEntry(k) {
     statement,
     el("pre", { class: "sexp" }, e.conclusion.sexp),
   ];
-  if (e.discharged) {
-    parts.push(el("p", { class: "muted" }, "演繹定理で仮定 ", el("span", { style: "font-family: var(--math)" }, formulaNode(e.discharged)), " を含意の前件に移した定理です。",
-      `下の証明は略記で、カーネルは演繹定理を使わない ${e.expandedLines} 行の証明に展開して検証しています。`));
-  }
   if (e.implicationOf) {
-    parts.push(el("p", { class: "muted" }, "推論法則 ", el("code", {}, e.implicationOf),
-      " の含意の形です。演繹定理の展開に必要になったときに自動で作り、検証して加えました（.ledger ファイルにはありません）。"));
+    parts.push(el("p", { class: "muted" }, "定理 ", el("code", {}, e.implicationOf),
+      " の仮定を → の前に移した形です。元の定理から自動で作り、カーネルが検証しました。"));
+  }
+  if (e.source) {
+    parts.push(el("details", { class: "deps" },
+      el("summary", {}, "人が書いた元の証明（.proof）"),
+      el("p", { class: "muted" }, "仮定を置いて証明し、演繹定理で → の前に移しています。下の証明は、これを演繹定理を使わない形に展開したものです。"),
+      el("pre", { class: "sexp" }, e.source)));
   }
   parts.push(...dependencySections(e));
   if (e.conditions.length) {
@@ -283,7 +285,7 @@ function dependencySections(e) {
       el("summary", {}, `このエントリを使っている定理　直接 ${e.usedBy.length} 件・間接を含め ${e.dependents} 件`),
       el("p", { class: "muted small" }, "途中の補題（名前.t5、名前-s1 など）から使われている場合は、その補題を使っている定理として数えています。"),
       refList(e.usedBy)));
-  } else if (["axiom", "irule", "th", "th-ded"].includes(e.kind)) {
+  } else if (["axiom", "irule", "th"].includes(e.kind)) {
     out.push(el("p", { class: "muted small" }, "このエントリを使っている定理は、まだありません。"));
   }
   return out;

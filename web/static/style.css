@@ -118,7 +118,7 @@ main { flex: 1; min-height: 0; }
   background: var(--warn-soft); color: var(--muted); font-family: var(--sans);
   vertical-align: 1px;
 }
-.badge.th, .badge.th-ded, .badge.ith { background: var(--ok-soft); color: var(--ok); }
+.badge.th, .badge.ith { background: var(--ok-soft); color: var(--ok); }
 .badge.axiom, .badge.irule { background: var(--accent-soft); color: var(--accent); }
 
 .detail { flex: 1; overflow: auto; padding: 28px 36px 60px; min-width: 0; }

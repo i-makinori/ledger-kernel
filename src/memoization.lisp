@@ -46,7 +46,7 @@ ends with BODY."
                                      (:hyp nil)
                                      (:axiom '(axiom))
                                      (:ir '(irule))
-                                     (t '(th th-ded)))
+                                     (t '(th)))
                                    ledger)))
            proof)))
 

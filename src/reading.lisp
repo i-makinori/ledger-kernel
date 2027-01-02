@@ -49,12 +49,14 @@ The libraries stay below 100. The number of lines of a proof has no limit.")
 
 (defun command-proof (form)
   "The list of proof lines in the command FORM, or NIL."
-  (and (consp form) (member (car form) '(:th :th-ded)) (proper-list-p form)
+  (and (consp form) (member (car form) '(:th :th-ded)) ; :TH-DED in a .proof file
+       (proper-list-p form)
        (car (last form))))
 
 (defun check-plain-tree (form path)
-  "Signal an error unless FORM is a finite tree of WRITTEN-ATOM-Ps: no cons reachable twice
-(the reader shares conses only for #n= / #n#, which also make cycles)
+  "Signal an error unless FORM is a finite tree of WRITTEN-ATOM-Ps: no cons
+reachable twice (the reader shares conses only for #n= / #n#, which also
+make cycles)
 and no nesting deeper than *MAX-FORM-DEPTH*, not counting the way along the
 lines of a proof. Iterative, so a hostile form cannot exhaust the stack
 here; linear in FORM's size."

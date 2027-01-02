@@ -4,8 +4,7 @@
 (in-package :ledger-kernel)
 
 ;;; "Proved" always means proved from certain axioms. FOUNDATIONS says from
-;;; which ones. It reads the proofs the kernel checked, so a TH-DED counts
-;;; what its expansion uses.
+;;; which ones. It reads the proofs the kernel checked.
 
 (defun find-cited-entry (line ledger)
   "The entry that the justification of proof LINE refers to, or NIL."
@@ -15,7 +14,7 @@
                                (case role
                                  (:axiom '(axiom))
                                  (:ir '(irule))
-                                 ((:th :th-ded) '(th th-ded)))
+                                 (:th '(th)))
                                ledger)))))
 
 (defun cited-numbers (proof ledger)
@@ -59,8 +58,7 @@ earlier ones, so one pass in admission order is enough."
 ;;;
 ;;; The first command of a .ledger file may say which part of the system its
 ;;; theorems rest on: the axioms and inference rules, and, since they fix
-;;; what the formulas mean, the formation rules, the abbreviations and the
-;;; form of a discharge. HASH is the SHA-256 of their contents. Entries that
+;;; what the formulas mean, the formation rules and the abbreviations. HASH is the SHA-256 of their contents. Entries that
 ;;; the file does not use are not listed, so one file can serve several
 ;;; theories. Loading compares the record with what the file turns out to
 ;;; rest on, here and now: a changed axiom, or a false record, is an error.
@@ -68,10 +66,9 @@ earlier ones, so one pass in admission order is enough."
 ;;; A file without a record is accepted: a hand-written one need not have it.
 
 (defun basis-entry-name (e)
-  "The name of E in a record; NIL for the discharge form, which has none."
+  "The name of E in a record."
   (case (entry-kind e)
     (abbreviation (car (first (entry-payload e))))
-    (deduction-discharge nil)
     (t (first (entry-payload e)))))
 
 (defun by-description-p (e)
@@ -93,16 +90,15 @@ MODULE itself (its own definitions) are not part of it."
              (used-p (e head) (or (null head) (and (gethash head symbols) (progn (note (entry-payload e)) t)))))
       (dolist (e module) (note (entry-origin e)) (note (entry-payload e)))
       (dolist (e rules) (note (entry-payload e)))
-      (let ((discharge (and (find 'th-ded module :key #'entry-kind) (of-kinds 'deduction-discharge))))
-        (append rules discharge
-                ;; Before the formation rules: their bodies use those.
-                (remove-if-not (lambda (e) (used-p e (basis-entry-name e))) (of-kinds 'abbreviation))
-                (remove-if-not (lambda (e) (used-p e (formation-head (second (third (entry-payload e))))))
-                               (of-kinds 'term? 'wff? 'var?)))))))
+      (append rules
+              ;; Before the formation rules: their bodies use those.
+              (remove-if-not (lambda (e) (used-p e (basis-entry-name e))) (of-kinds 'abbreviation))
+              (remove-if-not (lambda (e) (used-p e (formation-head (second (third (entry-payload e))))))
+                             (of-kinds 'term? 'wff? 'var?))))))
 
 (defun make-record (entries)
   "The record of a basis ENTRIES."
-  (let* ((kinds '(axiom irule deduction-discharge abbreviation term? wff? var?))
+  (let* ((kinds '(axiom irule abbreviation term? wff? var?))
          (groups (loop for kind in kinds
                        for group = (remove kind entries :key #'entry-kind :test-not #'eq)
                        when group

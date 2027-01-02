@@ -137,8 +137,7 @@ kernel would check something other than the text stored and shown:
   - a meta-form @NAME. COMPUTE-SUBSTITUTIONS would evaluate a written
     (@subst x t A) inside an abbreviation, and it does not avoid capture.
 The entry points for written input (CHECK-K-PROOF, CHECK-AND-EXTEND,
-CHECK-AND-EXTEND-BY-DEDUCTION-DIRECT, JUDGEMENT?) refuse all three; data
-already in kernel form never goes back through them."
+JUDGEMENT?) refuse all three; data already in kernel form never goes back through them."
   (if (consp x)
       (or (eq (car x) :bv)
           (db-binder-p x)

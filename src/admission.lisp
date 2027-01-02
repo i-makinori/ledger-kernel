@@ -8,13 +8,13 @@
   (error "~S is not admitted: ~?" name fmt args))
 
 (defun check-admissible-text (name written ledger log)
-  "Refuse a NAME that is not one (NAME-P) or is taken -- TH and TH-DED entries are cited by bare
-name, so a second one would be ambiguous or shadow the first -- and
+  "Refuse a NAME that is not one (NAME-P) or is taken -- theorems are cited by
+bare name, so a second one would be ambiguous or shadow the first -- and
 WRITTEN input that is not written syntax."
   (unless (name-p name)
     (refuse-admission log name "its name must be a symbol."))
   (when (derived-entries name ledger)
-    (refuse-admission log name "the name is already used by a TH/TH-DED entry."))
+    (refuse-admission log name "the name is already used by another theorem."))
   (when (contains-kernel-form-p written)
     (refuse-admission log name "it contains a raw (:bv n), a binder without its ~
                                 variable, or an @-form; write bound variables by name.")))

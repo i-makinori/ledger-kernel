@@ -52,9 +52,9 @@ removes it)."
                                       (Y (.forall v0 C) :th (th-gen-vacuous X)))
                                     reloaded)
                      t)
-             (expect "TH-DIRECT-MP-DEMO (a TH-DED entry, built via CHECK-AND-EXTEND-BY-DEDUCTION-DIRECT) is still citable after reload"
+             (expect "TH-DIRECT-MP-DEMO (made by CHECK-AND-EXTEND-BY-DEDUCTION) is still citable after reload"
                      (check-k-proof '((0 F :hyp nil)
-                                       (1 (.to (.to F G) G) :th-ded (th-direct-mp-demo 0)))
+                                       (1 (.to (.to F G) G) :th (th-direct-mp-demo 0)))
                                      reloaded)
                      t))
            ;; Tamper-resistance: corrupt one grown entry's proof (blindly

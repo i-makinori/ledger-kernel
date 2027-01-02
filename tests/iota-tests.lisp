@@ -83,12 +83,12 @@ alongside TH-EXISTS-V0-EQ-V1 as IOTA's two antecedents to conclude
                   (4 (.to (.eq v2 v1) (.to (.eq v1 v3) (.eq v2 v3))) :axiom (IV.4))
                   (5 (.to (.eq v1 v3) (.eq v2 v3)) :ir (MP 4 0))
                   (6 (.eq v2 v3) :ir (MP 5 3))))
-         (ledger (check-and-extend-by-deduction-direct ledger 'uniq-step1 '(.eq v3 v1) inner (silent-log)))
+         (ledger (extend-by-deduction ledger 'uniq-step1 '(.eq v3 v1) inner (silent-log)))
          (step2 '((0 (.eq v2 v1) :hyp nil)
-                  (1 (.to (.eq v3 v1) (.eq v2 v3)) :th-ded (uniq-step1 0))))
-         (ledger (check-and-extend-by-deduction-direct ledger 'uniq-step2 '(.eq v2 v1) step2 (silent-log)))
+                  (1 (.to (.eq v3 v1) (.eq v2 v3)) :th (uniq-step1 0))))
+         (ledger (extend-by-deduction ledger 'uniq-step2 '(.eq v2 v1) step2 (silent-log)))
          (ledger (check-and-extend ledger 'th 'uniq-gen-v3
-                                    '((0 (.to (.eq v2 v1) (.to (.eq v3 v1) (.eq v2 v3))) :th-ded (uniq-step2))
+                                    '((0 (.to (.eq v2 v1) (.to (.eq v3 v1) (.eq v2 v3))) :th (uniq-step2))
                                       (1 (.forall v3 (.to (.eq v2 v1) (.to (.eq v3 v1) (.eq v2 v3)))) :ir (Gen 0 v3)))
                                     (silent-log)))
          (ledger (check-and-extend ledger 'th 'uniq-full
@@ -107,10 +107,10 @@ alongside TH-EXISTS-V0-EQ-V1 as IOTA's two antecedents to conclude
       (expect "the Deduction Theorem through IOTA: |- exists v0 (v0=v1) -> (iota v0 (v0=v1)) = v1"
               (check-k-proof
                `((0 (.to ,ex ,concl) :th (th-iota-ded)))
-               (ledger-from-commands
+               (replay-source
                 `((:th-ded th-iota-ded ,ex
                    ((0 ,ex :hyp nil) (1 ,un :th (uniq-full)) ,@(by-iota 0 ex 1 un concl))))
-                :ledger ledger))
+                ledger *fol-deduction-rules*))
               t)
       (expect "Attack: IOTA with existence in place of uniqueness -- must reject"
               (check-k-proof (append both (by-iota 0 ex 0 ex concl)) ledger) nil)

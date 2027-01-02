@@ -3,16 +3,14 @@
 (in-package :ledger-kernel)
 
 ;;; ENTRY-K       -- 1-based position in the ledger (Goedel's y).
-;;; ENTRY-KIND    -- WFF?, TERM?, IRULE, AXIOM, TH, TH-DED, VARIABLE-SYMBOL, ...
+;;; ENTRY-KIND    -- WFF?, TERM?, IRULE, AXIOM, TH, VARIABLE-SYMBOL, ...
 ;;; ENTRY-PAYLOAD -- for rule-like kinds (NAME SIDE-CONDITIONS FORM); for
-;;;                  TH and TH-DED (NAME PROOF); for symbol kinds the
-;;;                  symbol, or (NAME ARITY). A TH-DED was written as a proof
-;;;                  from a hypothesis; PROOF is its expansion (deduction.lisp),
-;;;                  so to the kernel the two kinds are the same.
-;;; ENTRY-ORIGIN  -- (:PRIMITIVE . note), (:DERIVED <k-proof>),
-;;;                  (:DERIVED-BY-DEDUCTION ...) or (:DECLARED). A derived
-;;;                  entry keeps its proof so it can always be re-checked.
-;;; ENTRY-MEMOIZABLE -- for TH / TH-DED, whether its re-verification may be
+;;;                  TH (NAME PROOF); for symbol kinds the symbol, or
+;;;                  (NAME ARITY).
+;;; ENTRY-ORIGIN  -- (:PRIMITIVE . note), (:DERIVED <k-proof>) or (:DECLARED).
+;;;                  A derived entry keeps its proof so it can always be
+;;;                  re-checked.
+;;; ENTRY-MEMOIZABLE -- for TH, whether its re-verification may be
 ;;;                  answered from a cache (memoization.lisp).
 
 (defstruct (entry (:constructor %make-entry (k kind payload origin memoizable)))
@@ -60,8 +58,8 @@
   (%make-ledger 0 nil nil nil (make-vocabulary) nil))
 
 (defun citable-kind-p (kind)
-  "Kinds whose entries a proof line or a deduction step cites by name."
-  (member kind '(axiom irule th th-ded deduction-case) :test #'eq))
+  "Kinds whose entries a proof line cites by name."
+  (member kind '(axiom irule th) :test #'eq))
 
 (defun vocabulary-kind-p (kind)
   "Kinds that only say what is well-formed, as opposed to kinds that
@@ -70,7 +68,7 @@ justify proof steps (AXIOM, IRULE, TH, ...)."
                  abbreviation meta-predicate meta-constructor)
           :test #'eq))
 
-(defun derived-kind-p (kind) (member kind '(th th-ded) :test #'eq))
+(defun derived-kind-p (kind) (eq kind 'th))
 
 (defun ledger-append (ledger kind payload origin)
   "The only way to add an entry: a new ledger with entry K = 1 + COUNT
@@ -129,12 +127,12 @@ sound: well-formedness justifies nothing by itself."
         (push e found)))))
 
 (defun derived-entries (name ledger)
-  "The TH / TH-DED entries cited as NAME (they share one namespace)."
-  (entries-named name '(th th-ded) ledger))
+  "The TH entries cited as NAME."
+  (entries-named name '(th) ledger))
 
 ;;; Gamma (the open hypotheses) is not stored here: it is the OPEN-HYPS
 ;;; argument threaded from %CHECK-K-PROOF to the meta-predicates.
 ;;;
 ;;; :PRIMITIVE entries come only from loading a .system file
 ;;; (system-spec.lisp). After that a ledger grows by checked theorems
-;;; (admission.lisp, deduction.lisp) and fresh declarations (vocabulary.lisp).
+;;; (admission.lisp) and fresh declarations (vocabulary.lisp).

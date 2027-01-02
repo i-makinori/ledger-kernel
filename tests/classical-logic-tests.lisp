@@ -20,7 +20,7 @@
 
 (defun axioms-cited-in-ledger (ledger)
   "The names of the axioms cited by :AXIOM lines in the stored proofs of
-LEDGER's TH / TH-DED entries."
+LEDGER's theorems."
   (let ((acc nil))
     (dolist (e (ledger-entries ledger) acc)
       (let ((proof (and (derived-kind-p (entry-kind e)) (second (entry-payload e)))))
@@ -56,13 +56,13 @@ LEDGER's TH / TH-DED entries."
             nil)
     (expect "TH-EX-FALSO: not-a |- (a -> b), any b"
             (check-k-proof '((0 (.neg C) :hyp nil)
-                              (1 (.to (.neg C) (.to C D)) :th-ded (th-ex-falso))
+                              (1 (.to (.neg C) (.to C D)) :th (th-ex-falso))
                               (2 (.to C D) :ir (MP 1 0)))
                             ledger)
             t)
     (expect "TH-DNEG-ELIM: not-not-C |- C"
             (check-k-proof '((0 (.neg (.neg C)) :hyp nil)
-                              (1 (.to (.neg (.neg C)) C) :th-ded (th-dneg-elim))
+                              (1 (.to (.neg (.neg C)) C) :th (th-dneg-elim))
                               (2 C :ir (MP 1 0)))
                             ledger)
             t)
@@ -73,29 +73,29 @@ LEDGER's TH / TH-DED entries."
                             ledger)
             t)
     (expect "TH-MODUS-TOLLENS: (C -> D) -> (not-D -> not-C)"
-            (check-k-proof '((0 (.to (.to C D) (.to (.neg D) (.neg C))) :th-ded (th-modus-tollens)))
+            (check-k-proof '((0 (.to (.to C D) (.to (.neg D) (.neg C))) :th (th-modus-tollens)))
                             ledger)
             t)
     (expect "TH-CASE-SPLIT: (C -> D) -> ((not-C -> D) -> D), the former axiom II.4"
-            (check-k-proof '((0 (.to (.to C D) (.to (.to (.neg C) D) D)) :th-ded (th-case-split)))
+            (check-k-proof '((0 (.to (.to C D) (.to (.to (.neg C) D) D)) :th (th-case-split)))
                             ledger)
             t)
     (expect "TH-CASE-SPLIT at compound formulas"
             (check-k-proof '((0 (.to (.to (.eq v0 v1) (.neg A))
                                      (.to (.to (.neg (.eq v0 v1)) (.neg A)) (.neg A)))
-                                :th-ded (th-case-split)))
+                                :th (th-case-split)))
                             ledger)
             t)
     (expect "Attack: TH-CASE-SPLIT without the negated branch -- must reject"
-            (check-k-proof '((0 (.to (.to C D) (.to (.to C D) D)) :th-ded (th-case-split))) ledger)
+            (check-k-proof '((0 (.to (.to C D) (.to (.to C D) D)) :th (th-case-split))) ledger)
             nil)
     (expect "TH-RAA: (C->D) |- ((C-> not-D) -> not-C), fully closed"
-            (check-k-proof '((0 (.to (.to C D) (.to (.to C (.neg D)) (.neg C))) :th-ded (th-raa))) ledger)
+            (check-k-proof '((0 (.to (.to C D) (.to (.to C (.neg D)) (.neg C))) :th (th-raa))) ledger)
             t)
     (expect "TH-NEG-IMPL: C, not-D |- not(C->D)"
             (check-k-proof '((0 C :hyp nil)
                               (1 (.neg D) :hyp nil)
-                              (2 (.to (.neg D) (.neg (.to C D))) :th-ded (th-neg-impl 0))
+                              (2 (.to (.neg D) (.neg (.to C D))) :th (th-neg-impl 0))
                               (3 (.neg (.to C D)) :ir (MP 2 1)))
                             ledger)
             t)

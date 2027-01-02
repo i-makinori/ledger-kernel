@@ -9,6 +9,7 @@
 (defstruct world
   (id nil :read-only t) (title nil :read-only t) (ledger nil :read-only t)
   (modules nil :read-only t)   ; list of (FILE FIRST-K LAST-K), in load order
+  (sources nil :read-only t)   ; hash table, theorem name -> the text it was made from
   (symbols nil :read-only t)   ; hash table, symbol -> K of its entry
   (deps nil :read-only t))     ; the citation graph (deps.lisp)
 
@@ -23,7 +24,22 @@
             (push (list (concatenate 'string "library/" file) (1+ before) (ledger-count ledger))
                   modules))))
       (make-world :id id :title title :ledger ledger :modules (nreverse modules)
+                  :sources (theorem-sources files)
                   :symbols (symbol-index ledger) :deps (build-deps ledger)))))
+
+(defun theorem-sources (files)
+  "Hash table from the name of each theorem proved from a hypothesis that was
+then discharged, (:th-ded ...) in the .proof files of FILES, to that text. It
+is shorter than the proof made from it. Only shown; nothing checks it."
+  (let ((table (make-hash-table :test #'eq)))
+    (dolist (file files table)
+      (let ((source (probe-file (make-pathname :type "proof" :defaults (library-file file)))))
+        (dolist (command (and source (read-forms-from-file source)))
+          (when (eq (first command) :th-ded)
+            (destructuring-bind (name hypothesis proof) (rest command)
+              (setf (gethash name table)
+                    (format nil "(:th-ded ~A~% ~A~% (~{~A~^~%  ~}))" (render-sexp name)
+                            (render-sexp hypothesis) (mapcar #'render-sexp proof))))))))))
 
 (defun load-worlds ()
   "The worlds of all *THEORIES*."

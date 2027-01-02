@@ -74,10 +74,9 @@ right number of terms is a wff. There is no generic formation rule such as
 
 ;;; --- Applying a rule -------------------------------------------------------------
 ;;;
-;;; An axiom's form is (EXTRAS CONCLUSION); that of an inference rule or a
-;;; Deduction Theorem case is (PREMISES EXTRAS :=> CONCLUSION). Extras are
-;;; literal values given by the citation, such as the term in (III.1 v2) or
-;;; the variable in (Gen 0 v0).
+;;; An axiom's form is (EXTRAS CONCLUSION); that of an inference rule is
+;;; (PREMISES EXTRAS :=> CONCLUSION). Extras are literal values given by the
+;;; citation, such as the term in (III.1 v2) or the variable in (Gen 0 v0).
 
 (defun rule-patterns (e)
   "(VALUES premise-patterns extra-patterns conclusion-pattern) of rule E."

@@ -106,10 +106,9 @@ with its arity. WHAT names the directive, for the message."
                ((/= (length form) (length declared))
                 (error "~A applies ~S to ~D argument~:P; it is declared with ~D."
                        what (car form) (1- (length form)) (1- (length declared))))))))
-    ;; Inside a pattern every @-form is a constructor, except the
-    ;; deduction clauses' own (@vdash H A).
+    ;; Inside a pattern every @-form is a constructor.
     (fold-conses (lambda (acc x)
-                   (when (and (at-tagged-p x) (not (eq (car x) '@vdash)))
+                   (when (at-tagged-p x)
                      (need x :meta-constructor))
                    acc)
                  nil (list (mapcar #'cdr conditions) forms))

@@ -255,7 +255,7 @@ checks; extended, for one that also grows Sigma or the ledger itself)."
          (ledger (test-negation-and-new-axioms ledger))
          (ledger (test-name-uniqueness ledger))
          (ledger (test-deduction-theorem-direct ledger))
-         (ledger (progn (test-deduction-meta-theorem) ledger))
+         (ledger (progn (test-deduction-rules) ledger))
          (ledger (progn (test-deduction-expansion) ledger))
          ;; TEST-PERSISTENCE-ROUND-TRIP must run on a ledger built
          ;; entirely through the ordinary growth API (CHECK-AND-EXTEND/

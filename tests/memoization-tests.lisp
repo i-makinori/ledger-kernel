@@ -44,10 +44,10 @@ both ways; one of 2^60 naive steps is checked with it."
   "Two ledgers share TH-IDENTITY but declare KK differently afterwards:
 as a variable, (.eq kk kk) is a wff; as an atomic wff, it is not. A
 verdict cached in one branch must not be reused in the other."
-  (let* ((base (check-and-extend-by-deduction-direct (fol-kernel) 'th-identity 'a '((0 a :hyp nil))))
+  (let* ((base (extend-by-deduction (fol-kernel) 'th-identity 'a '((0 a :hyp nil))))
          (as-var (declare-variable-symbol base 'kk))
          (as-atom (declare-atomic-wff-symbol base 'kk))
-         (line '((0 (.to (.eq kk kk) (.eq kk kk)) :th-ded (th-identity)))))
+         (line '((0 (.to (.eq kk kk) (.eq kk kk)) :th (th-identity)))))
     (with-verdict-cache ()
       (expect "memoized: the citation holds where kk is a variable"
               (check-k-proof line as-var) t)
@@ -62,11 +62,11 @@ still coming from the cache."
          (l (check-and-extend l 'th 'memo-gen '((0 (.to A (.to B A)) :th (memo-free))
                                                 (1 (.forall v0 (.to A (.to B A))) :ir (Gen 0 v0)))))
          (l (check-and-extend l 'th 'memo-iii1 '((0 (.to (.forall v0 (.eq v0 v0)) (.eq v1 v1)) :axiom (III.1 v1)))))
-         (l (check-and-extend-by-deduction-direct l 'memo-ded 'a '((0 a :hyp nil))))
+         (l (extend-by-deduction l 'memo-ded 'a '((0 a :hyp nil))))
          (free (lambda (name) (entry-memoizable (first (derived-entries name l))))))
     (expect "a theorem from II.1 and MP alone is free of side conditions"
             (funcall free 'memo-free) t)
-    (expect "a TH-DED through :assumption alone is free of side conditions"
+    (expect "a hypothesis discharged through :assumption alone is free of side conditions"
             (funcall free 'memo-ded) t)
     (expect "a theorem using Gen (x not free in the open hypotheses) is not"
             (funcall free 'memo-gen) nil)

@@ -67,9 +67,10 @@ THROUGH-P is true of the entry in between. Each once, in no fixed order."
 (defun entry-used-by (d k)
   "The numbers of the entries that cite K directly, with auxiliary citers
 replaced by the entries that use them."
-  (sort (mapcar #'entry-k (remove-if #'entry-aux-p (reachable-citers d k #'entry-aux-p))) #'<))
+  (flet ((aux-p (e) (entry-aux-p e (deps-ledger d))))
+    (sort (mapcar #'entry-k (remove-if #'aux-p (reachable-citers d k #'aux-p))) #'<)))
 
 (defun entry-dependents-count (d k)
   "How many non-auxiliary derived entries depend on K, directly or not."
-  (count-if (lambda (e) (and (derived-kind-p (entry-kind e)) (not (entry-aux-p e))))
+  (count-if (lambda (e) (and (derived-kind-p (entry-kind e)) (not (entry-aux-p e (deps-ledger d)))))
             (reachable-citers d k (constantly t))))

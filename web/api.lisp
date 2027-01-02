@@ -46,7 +46,7 @@ linked to the entry that introduced it."
   (multiple-value-bind (premises conclusion) (entry-texts world e)
     (json-merge (entry-reference-json world e)
                 (json-obj "origin" (kind-string (car (entry-origin e)))
-                          "aux" (json-bool (entry-aux-p e))
+                          "aux" (json-bool (entry-aux-p e (world-ledger world)))
                           "hasProof" (json-bool (derived-kind-p (entry-kind e)))
                           "premises" (json-arr premises)
                           "text" conclusion))))
@@ -70,7 +70,7 @@ linked to the entry that introduced it."
   "One LINE of PROOF; MORE is further keys and values."
   (destructuring-bind (number formula role by) line
     (let* ((args (and (consp by) (cdr by)))
-           (line-args (if (member role '(:th :th-ded)) (values (split-citation-inst args)) args))
+           (line-args (if (eq role :th) (values (split-citation-inst args)) args))
            (cited (find-cited-entry line (world-ledger world))))
       (apply #'json-obj
              "n" (render-sexp number)
@@ -106,8 +106,7 @@ linked to the entry that introduced it."
          (deps (world-deps world))
          (e (or (ledger-entry ledger k)
                 (error "No entry ~D in world ~S." k (world-id world))))
-         (proof (entry-proof e ledger))
-         (ded-p (eq (entry-kind e) 'th-ded)))
+         (proof (entry-proof e ledger)))
     (multiple-value-bind (premises conclusion) (entry-statement e ledger)
       (json-merge
        (entry-summary-json world e)
@@ -115,9 +114,8 @@ linked to the entry that introduced it."
         "conclusion" (formula-json conclusion world)
         "premiseFormulas" (json-map (lambda (f) (formula-json f world)) premises)
         "conditions" (json-map #'render-sexp (entry-conditions e))
-        "discharged" (and ded-p (formula-json (entry-discharged e ledger) world))
-        "expandedLines" (and ded-p (length (second (entry-payload e))))
-        "implicationOf" (and (implication-entry-p e) (render-sexp (fourth (entry-origin e))))
+        "implicationOf" (let ((law (implication-of e ledger))) (and law (name-text law)))
+        "source" (gethash (entry-name e) (world-sources world))
         "proof" (and proof (json-map (lambda (line) (proof-line-json line proof world)) proof))
         "usedBy" (entry-links-json world (entry-used-by deps k))
         "dependents" (entry-dependents-count deps k)

@@ -23,8 +23,8 @@
 | `term?`, `wff?` | 形成規則（何が項・論理式か） |
 | `axiom`, `irule` | 公理と推論規則 |
 | `abbreviation` | 略記 |
-| `th`, `th-ded` | 定理と、演繹定理を使って書いた定理（中身は展開した証明） |
-| `meta-predicate`, `meta-constructor`, `deduction-discharge`, `deduction-case` | 体系が宣言するメタ形式と演繹定理 |
+| `th` | 定理 |
+| `meta-predicate`, `meta-constructor` | 体系が宣言するメタ形式 |
 
 `check-k-proof` は証明を1行ずつ確かめます。定理を引用した行では、その定理の証明に代入を施し、**その定理より前の
 エントリだけ**を使って検証し直します。だから循環は起きません。記号と形成規則だけは後から足したものも見えるので、
@@ -36,7 +36,6 @@
 (:declare-variable-symbol x4)
 (:declare-predicate-schema-symbol p 1)
 (:th 名前 証明)
-(:th-ded 名前 離脱する仮定 証明)
 (:define-function-by-description 名前 引数 出力変数 もう1つの変数 論理式 存在定理 一意性定理)
 ```
 
@@ -65,7 +64,7 @@ SHA-256 です。
 - 読み込んだ後に、実際に依存しているものと一覧が一致するかを確かめます。書き漏らしや偽の一覧は拒否します。
 - 使っていないものは載せません。だから `01` は ZF とペアノ算術の両方で使え、関係のない公理を足しても読めます。
 - 記録は任意です。手で書いたファイルには、なくても構いません。`write-ledger-to-file` は自動で付け、ライブラリの分は
-  `tools/seal-library.lisp` が書きます。
+  `tools/build-library.lisp` が書きます。
 
 1つの定理については `(foundations 'th-identity *L*)` で調べられます。
 
@@ -88,7 +87,6 @@ SHA-256 です。
 | `:abbreviation` | `(頭部 ?引数...)` 本体 |
 | `:atomic-wff-symbols`, `:variable-symbols` | 記号... |
 | `:meta-predicate`, `:meta-constructor` | `@名前 ?引数...` |
-| `:meta-theorem` | `deduction` 節...（3節） |
 
 `?A` はパターン変数です。条件には `(wff? ?A)` などの型と、`@` の付く側条件を書きます。`@` の付くものはカーネルの
 カタログから選び、使う前に宣言します。
@@ -115,32 +113,36 @@ P1 から ∀zero (S x ≠ zero)、さらに S x ≠ S x が出ます。
 ## 3. 演繹定理
 
 ⊢ は証明についてのメタの関係、→ は式の中の記号です。「Γ, H ⊢ Φ なら Γ ⊢ H → Φ」という演繹定理は、その2つをつなぐ
-メタ側の操作です。できるかどうかは体系の規則しだいなので、体系が宣言します。推論規則ごとに1つの場合（`:case`）を書きます。
+メタ側の操作です。**カーネルは演繹定理を知りません。** 生成側（`prover/`）が、演繹定理を使わない普通の証明に書き直します。
+
+| ファイル | 書く人 | 内容 |
+|---|---|---|
+| `.proof` | 人 | 元の証明。`.ledger` の命令のほかに `(:th-ded 名前 仮定 証明)` を使える |
+| `.deduction` | 人 | 演繹定理をどう展開するか。同じ名前の `.system` の隣に置く |
+| `.ledger` | `tools/build-library.lisp` | 展開した証明。カーネルが読むのはこれだけ |
+
+`(:th-ded 名前 H 証明)` は、H を仮定して Φ を示した証明から、定理 `H → Φ` を作ります。展開のしかたは、推論規則ごとに1つの
+場合（`:case`）として `.deduction` に書きます。
 
 ```lisp
-(:meta-theorem deduction
-  (:discharge (@vdash ?H ?A) (.to ?H ?A))
-  (:case MP ((wff? ?H) (wff? ?A) (wff? ?B))
-         (((@vdash ?H (.to ?A ?B)) (@vdash ?H ?A)) nil :=> (@vdash ?H ?B))
-         (:proof ((1 (.to (.to ?H (.to ?A ?B)) (.to (.to ?H ?A) (.to ?H ?B))) :axiom (II.2))
-                  (2 (.to (.to ?H ?A) (.to ?H ?B)) :ir (MP 1 :premise-0))
-                  (3 (.to ?H ?B) :ir (MP 2 :premise-1)))))
-  ...)
+(:discharge (@vdash ?H ?A) (.to ?H ?A))
+(:case MP ((wff? ?H) (wff? ?A) (wff? ?B))
+       (((@vdash ?H (.to ?A ?B)) (@vdash ?H ?A)) nil :=> (@vdash ?H ?B))
+       (:proof ((1 (.to (.to ?H (.to ?A ?B)) (.to (.to ?H ?A) (.to ?H ?B))) :axiom (II.2))
+                (2 (.to (.to ?H ?A) (.to ?H ?B)) :ir (MP 1 :premise-0))
+                (3 (.to ?H ?B) :ir (MP 2 :premise-1)))))
 ```
 
 - `(@vdash ?H ?A)` は「H に依存する行 A が、Γ ⊢ H → A になる」という意味です。
 - `:assumption` は H 自身、`:independent` は H に依存しない行の場合です。
 - `:proof` は型紙で、必ず要ります。`:premise-i` は H → (i 番目の前提)、`:line` は元の行を指します。
 
-**演繹定理は略記です。** Γ, H ⊢ Φ の証明を登録すると、型紙を使って Γ ⊢ H → Φ の**普通の証明に展開**し、それを検証します。
-台帳に入り、引用のたびに検証されるのは、展開した証明です。だから、演繹定理も `:case` の内容も信頼していません。展開できないときや、
-展開した証明が検証に通らないときは、登録を拒否します。
+生成側も `.deduction` も信頼していません。書き間違えれば、展開できないか、できた証明をカーネルが拒否します。
 
-- H に依存する行から推論法則 `T: P ⊢ C` を引用したときは、T の証明を開きません。**含意の形** `⊢ P → C` を定理 `T/IMP` として
-  補い、それを引用して MP で P を外します。`T/IMP` も同じ方法で作って検証し、必要になったときに1度だけ台帳に加えます。
-  `.ledger` には書き出しません。
+- H に依存する行から定理 `T: P ⊢ C` を引用したときは、T の証明を開きません。**含意の形** `⊢ P → C` の定理 `T/IMP` を引用し、
+  MP で P を外します。`T/IMP` は、仮定のある定理のすぐ後に、作れるときは必ず作ります。
 - 同じ式は1度だけ導き、結論に使わない行は省きます。
-- 書いたままの証明は、表示と保存のために残します。
+- 展開した証明も、元の証明の略記と変数名で書きます（`prover/written-form.lisp`）。
 
 ## 4. 略記と関数の定義
 
@@ -241,7 +243,7 @@ P1 から ∀zero (S x ≠ zero)、さらに S x ≠ S x が出ます。
 - 検証が通ると、どの公理のもとで通ったかも表示します。
 - 大文字・小文字だけが違う名前や、数字や式に見える名前は `|one|` のように縦棒で囲みます。
 - 式の中の記号や規則名から、それを導入したエントリへ移れます。URL（`#zf/345`）は共有できます。
-- 各エントリに、依存している公理・定義・推論規則と、それを使っている定理を表示します。`th-ded` では、展開に使う II.1 や II.2 も数えます。
+- 各エントリに、依存している公理・定義・推論規則と、それを使っている定理を表示します。演繹定理を使って書いた定理には、元の証明も付けます。
 
 | | パス | 内容 |
 |---|---|---|
@@ -270,10 +272,17 @@ P1 から ∀zero (S x ≠ zero)、さらに S x ≠ S x が出ます。
 | `debruijn`, `abbreviation` | 束縛変数の変換と、略記の展開 |
 | `meta`, `pattern`, `judgement` | 側条件、照合、形成規則と規則の適用 |
 | `proof`, `schema`, `citation`, `memoization`, `k-proof`, `admission` | 証明の形、代入、定理の引用、記憶化、行の検証、定理の登録 |
-| `meta-theorem`, `deduction` | 演繹定理の展開（信頼しない道具） |
 | `foundations`, `sha256` | 依存している公理の計算と、その記録 |
 | `reading`, `persistence`, `system-rules`, `system-spec` | ファイルの読み取り、保存と読み込み、`.system` の検査と登録 |
 | `function-definition`, `library` | 関数の定義、ライブラリの読み込み |
+
+| ファイル（`prover/`、信頼しない） | 役割 |
+|---|---|
+| `deduction-rules`, `deduction` | `.deduction` の読み取りと、演繹定理の展開 |
+| `written-form` | 生成した式を、略記と変数名を使って書く |
+| `source` | `.proof` から `.ledger` を作る |
+
+`prover/` は別の ASDF システム `ledger-kernel/prover` で、カーネルはこれなしで動きます。
 
 | ファイル（`web/`） | 役割 |
 |---|---|

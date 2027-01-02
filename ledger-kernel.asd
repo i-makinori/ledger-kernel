@@ -23,8 +23,6 @@
                (:file "citation")
                (:file "k-proof")
                (:file "admission")
-               (:file "meta-theorem")
-               (:file "deduction")
                (:file "sha256")
                (:file "foundations")
                (:file "reading")
@@ -35,10 +33,21 @@
                (:file "library"))
   :in-order-to ((test-op (test-op "ledger-kernel/tests"))))
 
+(defsystem "ledger-kernel/prover"
+  :description "Makes proofs for the kernel to check (outside the trusted kernel)."
+  :license "MIT"
+  :depends-on ("ledger-kernel")
+  :pathname "prover/"
+  :serial t
+  :components ((:file "written-form")
+               (:file "deduction-rules")
+               (:file "deduction")
+               (:file "source")))
+
 (defsystem "ledger-kernel/tests"
   :description "Self tests for ledger-kernel."
   :license "MIT"
-  :depends-on ("ledger-kernel")
+  :depends-on ("ledger-kernel/prover")
   :pathname "tests/"
   :serial t
   :components ((:file "framework")

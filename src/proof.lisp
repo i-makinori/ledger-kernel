@@ -6,9 +6,7 @@
 ;;;   :HYP             BY ignored                 -- an open hypothesis
 ;;;   :AXIOM           (axiom-name extra...)      -- an axiom instance
 ;;;   :IR              (irule-name n... extra...) -- a rule applied to lines n...
-;;;   :TH or :TH-DED   (name n... [:inst binds])  -- cite a derived entry
-;;; Any role other than :HYP/:AXIOM/:IR is treated as a derived citation,
-;;; and either role finds a TH or TH-DED entry of that name.
+;;;   :TH              (name n... [:inst binds])  -- cite a theorem
 
 (declaim (inline line-number line-formula line-role line-by))
 (defun line-number (line) (first line))

@@ -23,6 +23,7 @@ SBCL だけで動きます。理論は別のリポジトリ [ledger-math-library
 ```bash
 git clone https://github.com/i-makinori/ledger-kernel
 git clone https://github.com/i-makinori/ledger-math-library
+(cd ledger-math-library && sbcl --script tools/build.lisp)   # 証明（.ledger）を作る。最初に1度、1分ほど
 cd ledger-kernel && sbcl
 ```
 
@@ -63,7 +64,7 @@ sbcl --non-interactive --eval '(require :asdf)' \
      --eval '(asdf:test-system :ledger-kernel)'
 ```
 
-409 件あり、このリポジトリだけで動きます。誤った証明が拒否されることを確かめる「攻撃」のテストを多く含みます。
+410 件あり、このリポジトリだけで動きます。誤った証明が拒否されることを確かめる「攻撃」のテストを多く含みます。
 
 ## 証明の書き方
 
@@ -90,7 +91,7 @@ sbcl --non-interactive --eval '(require :asdf)' \
 ## 理論
 
 カーネルは、論理を1つも持っていません。理論は [ledger-math-library](https://github.com/i-makinori/ledger-math-library) にあり、1つの理論が1つのディレクトリです。そこに、
-何を仮定するか（`.system`：言語・公理・規則・定義）、何が証明できるか（`.ledger`）、その証明を作るものが、まとめて入っています。
+何を仮定するか（`.system`：言語・公理・規則・定義）、その証明を作るものが、まとめて入っています。`.ledger` は、そこから作ります。
 理論を足すには、ディレクトリを足します。カーネルは変わりません。
 
 ## 何を信頼しているか

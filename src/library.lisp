@@ -84,6 +84,10 @@ directory ledger-math-library beside this repository."
 
 (defun load-file (path &optional ledger)
   "LEDGER (or a new one) extended by the .system or .ledger file PATH."
+  (unless (probe-file path)
+    (error "There is no file ~A.~:[~; If its library makes it from other files, do that first ~
+            (ledger-math-library: sbcl --script tools/build.lisp).~]"
+           path (equal (pathname-type path) "ledger")))
   (if (string= (pathname-type path) "system")
       (bootstrap-kernel-from-spec-file path :ledger ledger)
       (read-ledger-from-file path :ledger ledger)))

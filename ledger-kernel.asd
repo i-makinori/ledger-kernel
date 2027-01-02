@@ -33,13 +33,20 @@
                (:file "library"))
   :in-order-to ((test-op (test-op "ledger-kernel/tests"))))
 
-(defsystem "ledger-kernel/tests"
-  :description "Self tests for ledger-kernel."
+(defsystem "ledger-kernel/test-framework"
+  :description "What tests of ledger-kernel, and of what is built on it, are written with."
   :license "MIT"
   :depends-on ("ledger-kernel")
   :pathname "tests/"
+  :components ((:file "framework")))
+
+(defsystem "ledger-kernel/tests"
+  :description "Self tests for ledger-kernel."
+  :license "MIT"
+  :depends-on ("ledger-kernel/test-framework")
+  :pathname "tests/"
   :serial t
-  :components ((:file "framework")
+  :components ((:file "fixtures")
                (:file "core-tests")
                (:file "side-condition-tests")
                (:file "vocabulary-tests")

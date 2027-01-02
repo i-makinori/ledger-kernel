@@ -56,9 +56,8 @@ The libraries stay below 100. The number of lines of a proof has no limit.")
 (defun check-plain-tree (form path)
   "Signal an error unless FORM is a finite tree of WRITTEN-ATOM-Ps: no cons
 reachable twice (the reader shares conses only for #n= / #n#, which also
-make cycles)
-and no nesting deeper than *MAX-FORM-DEPTH*, not counting the way along the
-lines of a proof. Iterative, so a hostile form cannot exhaust the stack
+make cycles) and no nesting deeper than *MAX-FORM-DEPTH*, not counting the
+way along the lines of a proof. Iterative, so a hostile form cannot exhaust the stack
 here; linear in FORM's size."
   (let ((seen (make-hash-table :test #'eq))
         (proof (command-proof form))

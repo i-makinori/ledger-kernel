@@ -127,7 +127,7 @@ second, independent checker yet.
 
 ```
 src/        the kernel and the loading tools (src/package.lisp says what each file is for)
-tests/      kernel tests, with copies of the systems they use
+tests/      kernel tests; tests/systems/ is the logic they use, and nothing else should
 ```
 
 ## Next

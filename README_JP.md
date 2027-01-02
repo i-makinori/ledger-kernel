@@ -124,7 +124,7 @@ sbcl --non-interactive --eval '(require :asdf)' \
 
 ```
 src/        カーネルと読み込みの道具（各ファイルの役割は src/package.lisp）
-tests/      カーネルのテストと、それが使う体系の写し
+tests/      カーネルのテスト。tests/systems/ はそのための体系で、ほかからは使わない
 ```
 
 ## これから

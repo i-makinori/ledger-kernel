@@ -19,11 +19,6 @@
   '(:axiom Q2 ((var? ?x) (wff? ?A) (wff? ?B) (@not-free-in? ?x ?A))
     (nil (.to (.forall ?x (.to ?A ?B)) (.to ?A (.forall ?x ?B))))))
 
-(defun spec-refused-p (spec &optional ledger)
-  "T iff BOOTSTRAP-KERNEL-FROM-SPEC refuses SPEC (on LEDGER)."
-  (handler-case (progn (bootstrap-kernel-from-spec spec :ledger ledger) nil)
-    (error () t)))
-
 (defun test-side-condition-declarations ()
   (let ((base (fol-kernel)))
     (expect "the base system declares the three meta-predicates and @subst it uses"

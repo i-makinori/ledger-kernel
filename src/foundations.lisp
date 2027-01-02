@@ -58,18 +58,12 @@ earlier ones, so one pass in admission order is enough."
 ;;;
 ;;; The first command of a .ledger file may say which part of the system its
 ;;; theorems rest on: the axioms and inference rules, and, since they fix
-;;; what the formulas mean, the formation rules and the abbreviations. HASH is the SHA-256 of their contents. Entries that
-;;; the file does not use are not listed, so one file can serve several
-;;; theories. Loading compares the record with what the file turns out to
+;;; what the formulas mean, the formation rules and the abbreviations. HASH
+;;; is the SHA-256 of their contents. Entries that the file does not use are
+;;; not listed, so one file can serve several theories. Loading compares the record with what the file turns out to
 ;;; rest on, here and now: a changed axiom, or a false record, is an error.
 ;;;
 ;;; A file without a record is accepted: a hand-written one need not have it.
-
-(defun basis-entry-name (e)
-  "The name of E in a record."
-  (case (entry-kind e)
-    (abbreviation (car (first (entry-payload e))))
-    (t (first (entry-payload e)))))
 
 (defun by-description-p (e)
   (and (eq (entry-kind e) 'abbreviation) (by-description-command e) t))
@@ -92,7 +86,7 @@ MODULE itself (its own definitions) are not part of it."
       (dolist (e rules) (note (entry-payload e)))
       (append rules
               ;; Before the formation rules: their bodies use those.
-              (remove-if-not (lambda (e) (used-p e (basis-entry-name e))) (of-kinds 'abbreviation))
+              (remove-if-not (lambda (e) (used-p e (entry-name e))) (of-kinds 'abbreviation))
               (remove-if-not (lambda (e) (used-p e (formation-head (second (third (entry-payload e))))))
                              (of-kinds 'term? 'wff? 'var?))))))
 
@@ -102,7 +96,7 @@ MODULE itself (its own definitions) are not part of it."
          (groups (loop for kind in kinds
                        for group = (remove kind entries :key #'entry-kind :test-not #'eq)
                        when group
-                         collect (sort group #'string< :key (lambda (e) (string (basis-entry-name e))))))
+                         collect (sort group #'string< :key (lambda (e) (string (entry-name e))))))
          (text (with-standard-io-syntax
                  (let ((*package* (find-package :ledger-kernel)))
                    (prin1-to-string (loop for group in groups
@@ -111,7 +105,7 @@ MODULE itself (its own definitions) are not part of it."
     (list :rests-on (sha256 text)
           (loop for group in groups
                 collect (cons (entry-kind (first group))
-                              (remove nil (remove-duplicates (mapcar #'basis-entry-name group))))))))
+                              (remove nil (remove-duplicates (mapcar #'entry-name group))))))))
 
 (defun module-record (module ledger)
   "The record of the entries MODULE of LEDGER."
@@ -124,7 +118,7 @@ MODULE itself (its own definitions) are not part of it."
                  (if (null names)
                      entries
                      (loop for name in names
-                           append (or (remove name entries :key #'basis-entry-name :test-not #'eq)
+                           append (or (remove name entries :key #'entry-name :test-not #'eq)
                                       (error "The file rests on the ~(~A ~A~), which this system ~
                                               does not have." kind name)))))))
 

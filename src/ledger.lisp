@@ -25,6 +25,14 @@
   (print-unreadable-object (e stream :type t)
     (format stream "K=~D KIND=~S ORIGIN=~S" (entry-k e) (entry-kind e) (car (entry-origin e)))))
 
+(defun entry-name (e)
+  "What E is called: an abbreviation by its head, a symbol by itself, and
+anything else by the name it was given."
+  (let ((payload (entry-payload e)))
+    (cond ((atom payload) payload)
+          ((consp (first payload)) (car (first payload))) ; ((HEAD ARG...) BODY)
+          (t (first payload)))))
+
 (defun entry-rule-name (e)
   "The name by which rule-like or derived entry E is cited."
   (first (entry-payload e)))

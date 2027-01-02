@@ -2,8 +2,7 @@
 ;;;
 ;;; Classical first-order logic, loaded ON TOP OF 00-fol-language.system:
 ;;; the inference rules MP and Gen, and axioms II.1-3 (propositional) and
-;;; III.1-2 (quantifiers). 00-classical-logic.deduction says how the generator
-;;; (prover/) carries out the Deduction Theorem of this logic. The existential quantifier is an abbreviation, as in
+;;; III.1-2 (quantifiers). The existential quantifier is an abbreviation, as in
 ;;; Mendelson: exists x A := not forall x not A -- a classical reading, so
 ;;; it belongs to this logic rather than to the language. Existential
 ;;; generalization and existential elimination (Rule C) are therefore not

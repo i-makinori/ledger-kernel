@@ -96,7 +96,7 @@ NAME-STEP, NAME-IND)."
                     (every #'digit-char-p (subseq s (+ pos 2)))))))))
 
 (defun implication-of (e ledger)
-  "The name of the theorem whose implication E is (prover/source.lisp: E's
+  "The name of the theorem whose implication E is (as made by ledger-math-library: E's
 name is that name with /IMP after it), or NIL."
   (and (derived-kind-p (entry-kind e))
        (let* ((name (symbol-name (entry-name e))) (end (- (length name) 4)))

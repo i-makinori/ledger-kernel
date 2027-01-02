@@ -4,7 +4,7 @@
 ;;;;   sbcl --script tools/profile.lisp                (every theory)
 ;;;;   THEORY=peano TOP=30 sbcl --script tools/profile.lisp
 ;;;;
-;;;; Prints the time and allocation of each library file, then the functions
+;;;; Needs the library beside this repository, as the README says. Prints the time and allocation of each library file, then the functions
 ;;;; the time goes to. SBCL only.
 
 (require :asdf)
@@ -28,13 +28,13 @@
   (format t "~&~%~A~%~44A ~8@A ~10@A~%" id "file" "seconds" "MB")
   (let ((ledger nil) (total-seconds 0) (total-megabytes 0))
     (with-verdict-cache ()
-      (dolist (file (theory-files id))
+      (dolist (file (theory-all-files id))
         (multiple-value-bind (new seconds megabytes)
-            (measure (lambda () (load-file (library-file file) ledger)))
+            (measure (lambda () (load-file file ledger)))
           (setf ledger new)
           (incf total-seconds seconds)
           (incf total-megabytes megabytes)
-          (format t "~44A ~8,2F ~10,1F~%" file seconds megabytes))))
+          (format t "~44A ~8,2F ~10,1F~%" (file-namestring file) seconds megabytes))))
     (format t "~44A ~8,2F ~10,1F~%" "total" total-seconds total-megabytes)))
 
 (defun report-functions (id top)
@@ -44,7 +44,7 @@
   (sb-sprof:report :type :flat :max top))
 
 (let* ((chosen (uiop:getenvp "THEORY"))
-       (ids (if chosen (list chosen) (mapcar #'first *theories*)))
+       (ids (if chosen (list chosen) (theory-ids)))
        (top (parse-integer (or (uiop:getenvp "TOP") "20"))))
   (dolist (id ids)
     (report-files id)

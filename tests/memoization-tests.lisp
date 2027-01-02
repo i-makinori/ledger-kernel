@@ -44,7 +44,7 @@ both ways; one of 2^60 naive steps is checked with it."
   "Two ledgers share TH-IDENTITY but declare KK differently afterwards:
 as a variable, (.eq kk kk) is a wff; as an atomic wff, it is not. A
 verdict cached in one branch must not be reused in the other."
-  (let* ((base (extend-by-deduction (fol-kernel) 'th-identity 'a '((0 a :hyp nil))))
+  (let* ((base (with-lemmas (fol-kernel) 'th-identity))
          (as-var (declare-variable-symbol base 'kk))
          (as-atom (declare-atomic-wff-symbol base 'kk))
          (line '((0 (.to (.eq kk kk) (.eq kk kk)) :th (th-identity)))))
@@ -62,7 +62,7 @@ still coming from the cache."
          (l (check-and-extend l 'th 'memo-gen '((0 (.to A (.to B A)) :th (memo-free))
                                                 (1 (.forall v0 (.to A (.to B A))) :ir (Gen 0 v0)))))
          (l (check-and-extend l 'th 'memo-iii1 '((0 (.to (.forall v0 (.eq v0 v0)) (.eq v1 v1)) :axiom (III.1 v1)))))
-         (l (extend-by-deduction l 'memo-ded 'a '((0 a :hyp nil))))
+         (l (with-lemmas l 'memo-ded))
          (free (lambda (name) (entry-memoizable (first (derived-entries name l))))))
     (expect "a theorem from II.1 and MP alone is free of side conditions"
             (funcall free 'memo-free) t)

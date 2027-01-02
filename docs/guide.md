@@ -53,7 +53,7 @@
 
 ```lisp
 (:rests-on "048851f9..."
- ((axiom ii.1 ii.2) (irule mp) (deduction-discharge) (term? var-term) (wff? wff_to?)))
+ ((axiom ii.1 ii.2) (irule mp) (term? var-term) (wff? wff_to?)))
 ```
 
 並んでいるのは、そのファイルの証明が実際に使う公理・推論規則と、式の意味を決める形成規則・略記です。文字列は、その内容の
@@ -64,7 +64,7 @@ SHA-256 です。
 - 読み込んだ後に、実際に依存しているものと一覧が一致するかを確かめます。書き漏らしや偽の一覧は拒否します。
 - 使っていないものは載せません。だから `01` は ZF とペアノ算術の両方で使え、関係のない公理を足しても読めます。
 - 記録は任意です。手で書いたファイルには、なくても構いません。`write-ledger-to-file` は自動で付け、ライブラリの分は
-  `tools/build-library.lisp` が書きます。
+  生成するときに付きます。
 
 1つの定理については `(foundations 'th-identity *L*)` で調べられます。
 
@@ -100,7 +100,8 @@ SHA-256 です。
 | `(@subst ?x ?t ?A)` | A[t/x]（パターンの中で計算する） |
 
 標準の体系は、言語 → 論理 → 等号 → 確定記述 → 理論の順に重ねます。論理だけを替えたいときは
-`00-classical-logic.system` を差し替えます。
+`00-classical-logic.system` を差し替えます。理論をファイルからどう組み立てるかは、各理論の `theory.sexp` に書きます
+（`src/library.lisp`）。
 
 **`.system` は信頼されます。** 条件を書き忘れると、黙って健全でない体系になります。公理を足すときは、
 `tests/type-condition-tests.lisp` の表に1行足してください。条件が抜けていれば、テストが失敗します。
@@ -113,36 +114,10 @@ P1 から ∀zero (S x ≠ zero)、さらに S x ≠ S x が出ます。
 ## 3. 演繹定理
 
 ⊢ は証明についてのメタの関係、→ は式の中の記号です。「Γ, H ⊢ Φ なら Γ ⊢ H → Φ」という演繹定理は、その2つをつなぐ
-メタ側の操作です。**カーネルは演繹定理を知りません。** 生成側（`prover/`）が、演繹定理を使わない普通の証明に書き直します。
+メタ側の操作です。**カーネルは演繹定理を知りません。** タクティクも同じで、証明を作る側の仕事です。
 
-| ファイル | 書く人 | 内容 |
-|---|---|---|
-| `.proof` | 人 | 元の証明。`.ledger` の命令のほかに `(:th-ded 名前 仮定 証明)` を使える |
-| `.deduction` | 人 | 演繹定理をどう展開するか。同じ名前の `.system` の隣に置く |
-| `.ledger` | `tools/build-library.lisp` | 展開した証明。カーネルが読むのはこれだけ |
-
-`(:th-ded 名前 H 証明)` は、H を仮定して Φ を示した証明から、定理 `H → Φ` を作ります。展開のしかたは、推論規則ごとに1つの
-場合（`:case`）として `.deduction` に書きます。
-
-```lisp
-(:discharge (@vdash ?H ?A) (.to ?H ?A))
-(:case MP ((wff? ?H) (wff? ?A) (wff? ?B))
-       (((@vdash ?H (.to ?A ?B)) (@vdash ?H ?A)) nil :=> (@vdash ?H ?B))
-       (:proof ((1 (.to (.to ?H (.to ?A ?B)) (.to (.to ?H ?A) (.to ?H ?B))) :axiom (II.2))
-                (2 (.to (.to ?H ?A) (.to ?H ?B)) :ir (MP 1 :premise-0))
-                (3 (.to ?H ?B) :ir (MP 2 :premise-1)))))
-```
-
-- `(@vdash ?H ?A)` は「H に依存する行 A が、Γ ⊢ H → A になる」という意味です。
-- `:assumption` は H 自身、`:independent` は H に依存しない行の場合です。
-- `:proof` は型紙で、必ず要ります。`:premise-i` は H → (i 番目の前提)、`:line` は元の行を指します。
-
-生成側も `.deduction` も信頼していません。書き間違えれば、展開できないか、できた証明をカーネルが拒否します。
-
-- H に依存する行から定理 `T: P ⊢ C` を引用したときは、T の証明を開きません。**含意の形** `⊢ P → C` の定理 `T/IMP` を引用し、
-  MP で P を外します。`T/IMP` は、仮定のある定理のすぐ後に、作れるときは必ず作ります。
-- 同じ式は1度だけ導き、結論に使わない行は省きます。
-- 展開した証明も、元の証明の略記と変数名で書きます（`prover/written-form.lisp`）。
+[ledger-math-library](https://github.com/i-makinori/ledger-math-library) のプログラムが、演繹定理を使って書いた証明を普通の証明に書き直し、カーネルはその結果だけを
+確かめます。
 
 ## 4. 略記と関数の定義
 
@@ -274,15 +249,7 @@ P1 から ∀zero (S x ≠ zero)、さらに S x ≠ S x が出ます。
 | `proof`, `schema`, `citation`, `memoization`, `k-proof`, `admission` | 証明の形、代入、定理の引用、記憶化、行の検証、定理の登録 |
 | `foundations`, `sha256` | 依存している公理の計算と、その記録 |
 | `reading`, `persistence`, `system-rules`, `system-spec` | ファイルの読み取り、保存と読み込み、`.system` の検査と登録 |
-| `function-definition`, `library` | 関数の定義、ライブラリの読み込み |
-
-| ファイル（`prover/`、信頼しない） | 役割 |
-|---|---|
-| `deduction-rules`, `deduction` | `.deduction` の読み取りと、演繹定理の展開 |
-| `written-form` | 生成した式を、略記と変数名を使って書く |
-| `source` | `.proof` から `.ledger` を作る |
-
-`prover/` は別の ASDF システム `ledger-kernel/prover` で、カーネルはこれなしで動きます。
+| `function-definition`, `library` | 関数の定義、ライブラリの理論の読み込み |
 
 | ファイル（`web/`） | 役割 |
 |---|---|

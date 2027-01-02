@@ -13,19 +13,21 @@
   (symbols nil :read-only t)   ; hash table, symbol -> K of its entry
   (deps nil :read-only t))     ; the citation graph (deps.lisp)
 
-(defun load-world (theory)
-  "The world of THEORY, a row of *THEORIES*; every proof is re-verified."
-  (destructuring-bind (id title files) theory
-    (let ((ledger nil) (modules nil))
-      (with-verdict-cache ()
-        (dolist (file files)
-          (let ((before (if ledger (ledger-count ledger) 0)))
-            (setf ledger (load-file (library-file file) ledger))
-            (push (list (concatenate 'string "library/" file) (1+ before) (ledger-count ledger))
-                  modules))))
-      (make-world :id id :title title :ledger ledger :modules (nreverse modules)
-                  :sources (theorem-sources files)
-                  :symbols (symbol-index ledger) :deps (build-deps ledger)))))
+(defun load-world (id)
+  "The world of the library's theory ID; every proof is re-verified."
+  (let ((files (theory-all-files id)) (ledger nil) (modules nil))
+    (with-verdict-cache ()
+      (dolist (file files)
+        (let ((before (if ledger (ledger-count ledger) 0)))
+          (setf ledger (load-file file ledger))
+          (push (list (module-label file) (1+ before) (ledger-count ledger)) modules))))
+    (make-world :id id :title (theory-title (read-theory id)) :ledger ledger :modules (nreverse modules)
+                :sources (theorem-sources files)
+                :symbols (symbol-index ledger) :deps (build-deps ledger))))
+
+(defun module-label (file)
+  "FILE's directory and name, e.g. zf/00-zf.system."
+  (format nil "~A/~A" (first (last (pathname-directory file))) (file-namestring file)))
 
 (defun theorem-sources (files)
   "Hash table from the name of each theorem proved from a hypothesis that was
@@ -33,7 +35,7 @@ then discharged, (:th-ded ...) in the .proof files of FILES, to that text. It
 is shorter than the proof made from it. Only shown; nothing checks it."
   (let ((table (make-hash-table :test #'eq)))
     (dolist (file files table)
-      (let ((source (probe-file (make-pathname :type "proof" :defaults (library-file file)))))
+      (let ((source (probe-file (make-pathname :type "proof" :defaults file))))
         (dolist (command (and source (read-forms-from-file source)))
           (when (eq (first command) :th-ded)
             (destructuring-bind (name hypothesis proof) (rest command)
@@ -42,8 +44,8 @@ is shorter than the proof made from it. Only shown; nothing checks it."
                             (render-sexp hypothesis) (mapcar #'render-sexp proof))))))))))
 
 (defun load-worlds ()
-  "The worlds of all *THEORIES*."
-  (mapcar #'load-world *theories*))
+  "The worlds of all the library's theories."
+  (mapcar #'load-world (theory-ids)))
 
 (defun find-world (id worlds)
   (or (find id worlds :key #'world-id :test #'string=)

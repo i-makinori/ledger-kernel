@@ -37,22 +37,24 @@ T if every check passed (second value: the list (PASSED FAILED))."
               passed (+ passed failed) title (zerop failed) failed)
       (values (zerop failed) (list passed failed)))))
 
-(defun library-path (name)
-  "The file NAME of library/hilbert-library/."
-  (library-file (concatenate 'string "hilbert-library/" name)))
+(defparameter *foundation-systems*
+  '("00-fol-language.system" "00-classical-logic.system" "00-equality.system"
+    "00-description.system" "00-connectives.system")
+  "Classical first-order logic with equality, descriptions and connectives.")
 
-(defun zf-library-path (name)
-  "The file NAME of library/zf-library/."
-  (library-file (concatenate 'string "zf-library/" name)))
+(defun system-file (name)
+  "The file NAME of tests/systems/, a copy of the library's: the kernel has no
+logic of its own, and its tests need one."
+  (asdf:system-relative-pathname :ledger-kernel (concatenate 'string "tests/systems/" name)))
 
-(defun with-modules (ledger &rest names)
-  "LEDGER extended by the files NAMES of library/hilbert-library/."
-  (load-files (mapcar #'library-path names) ledger))
+(defun with-systems (ledger &rest names)
+  "LEDGER extended by the files NAMES of tests/systems/."
+  (load-files (mapcar #'system-file names) ledger))
 
 (defun base-system-files ()
   "Language, logic, equality, descriptions: the foundation without the
 defined connectives."
-  (mapcar #'library-file (butlast *foundation-systems*)))
+  (mapcar #'system-file (butlast *foundation-systems*)))
 
 (defun base-system-spec ()
   "The directives of BASE-SYSTEM-FILES, in loading order."
@@ -63,19 +65,32 @@ defined connectives."
 with ARITHMETIC, 00-peano-arithmetic.system on top. Seed vocabulary: atomic
 symbols A-H, variables v0-v5."
   (let ((ledger (load-files (base-system-files))))
-    (if arithmetic (with-modules ledger "00-peano-arithmetic.system") ledger)))
+    (if arithmetic (with-systems ledger "00-peano-arithmetic.system") ledger)))
 
-(defun fol-deduction-rules (&optional (clauses (read-forms-from-file (library-path "00-classical-logic.deduction"))))
-  "The Deduction Theorem of the base system, or the one CLAUSES give."
-  (add-deduction-clauses (make-deduction-rules) clauses (fol-kernel)))
+;;; The kernel's tests use neither the library nor the prover. The few lemmas
+;;; they cite are kept in lemmas.ledger, as the plain proofs the prover made.
 
-(defparameter *fol-deduction-rules* (fol-deduction-rules))
+(defparameter *lemmas*
+  (read-forms-from-file (asdf:system-relative-pathname :ledger-kernel "tests/lemmas.ledger"))
+  "The commands (:th NAME PROOF) of tests/lemmas.ledger.")
 
-(defun extend-by-deduction (ledger name hyp-formula raw-proof &optional (log (silent-log)))
-  "CHECK-AND-EXTEND-BY-DEDUCTION with the base system's rules."
-  (check-and-extend-by-deduction ledger *fol-deduction-rules* name hyp-formula raw-proof log))
+(defun with-lemmas (ledger &rest names)
+  "LEDGER with the theorems NAMES of tests/lemmas.ledger, and those they cite,
+unless it has them already."
+  (reduce (lambda (ledger name)
+            (let ((command (find name *lemmas* :key #'second)))
+              (cond ((derived-entries name ledger) ledger)
+                    (command
+                     (replay-command
+                      (apply #'with-lemmas ledger
+                             (loop for line in (third command)
+                                   when (eq (line-role line) :th) collect (car (line-by line))))
+                      command))
+                    (t ledger))))      ; the test's own theorem, or a mistake the kernel reports
+          names :initial-value ledger))
 
-(defun source-refused-p (commands ledger &optional (rules *fol-deduction-rules*))
-  "T iff the COMMANDS of a .proof file cannot be made into theorems."
-  (handler-case (progn (replay-source commands ledger rules) nil)
-    (error () t)))
+(defun logic-ledger (ledger)
+  "LEDGER with the propositional and existential lemmas of lemmas.ledger."
+  (with-lemmas (declare-predicate-schema-symbol ledger 'p 1)
+    'th-identity 'th-ex-falso 'th-modus-tollens 'th-hypothetical-syllogism 'th-dneg-elim
+    'th-exists-intro 'th-exists-elim))

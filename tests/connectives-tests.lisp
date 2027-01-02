@@ -1,11 +1,11 @@
-;;;; connectives-tests.lisp -- library/hilbert-library/00-connectives.system
+;;;; connectives-tests.lisp -- 00-connectives.system
 ;;;; Part of the ledger-kernel/tests system (see ledger-kernel.asd).
 
 (in-package :ledger-kernel)
 
 (defun connectives-ledger ()
   "The base system + 00-connectives.system."
-  (with-modules (fol-kernel) "00-connectives.system"))
+  (with-systems (fol-kernel) "00-connectives.system"))
 
 (defun same-formula-p (ledger f g)
   "T iff F and G are the same formula to the kernel (after expanding
@@ -130,8 +130,7 @@ without .EXISTS1 being a kernel binder."
 directly to the propositional
 lemma not(A -> not-B) -> A, proved by hand from the classical library
 (ex falso, modus tollens, double negation)."
-  (let* ((ledger (with-modules ledger "01-propositional-core.ledger" "02-predicate-core.ledger"
-                   "03-equality-core.ledger" "05-classical-logic.ledger"))
+  (let* ((ledger (logic-ledger ledger))
          (core '(.to (.neg (.to A (.neg B))) A))
          (ledger (check-and-extend
                   ledger 'th 'th-and-elim-left-core
@@ -156,34 +155,10 @@ lemma not(A -> not-B) -> A, proved by hand from the classical library
                            ledger) t)
     ledger))
 
-(defun connectives-library-ledger ()
-  "CONNECTIVES-LEDGER + the 01/02/03/05 modules 06-connectives.ledger needs."
-  (with-modules (connectives-ledger) "01-propositional-core.ledger" "02-predicate-core.ledger"
-    "03-equality-core.ledger" "05-classical-logic.ledger"))
-
-(defun test-connectives-library (ledger)
-  "library/hilbert-library/06-connectives.ledger loads and its lemmas are usable."
-  (let ((ledger (read-ledger-from-file (library-path "06-connectives.ledger") :ledger ledger)))
-    (expect "06: th-and-intro at compound formulas"
-            (check-k-proof '((0 (.to (.eq v0 v1) (.to (.neg a) (.and (.eq v0 v1) (.neg a))))
-                                :th (th-and-intro)))
-                           ledger) t)
-    (expect "06: th-or-elim"
-            (check-k-proof '((0 (.to (.to a c) (.to (.to b c) (.to (.or a b) c))) :th (th-or-elim))) ledger) t)
-    (expect "06: th-iff-sym"
-            (check-k-proof '((0 (.to (.iff a b) (.iff b a)) :th (th-iff-sym))) ledger) t)
-    (expect "06: th-excluded-middle"
-            (check-k-proof '((0 (.or (.eq v0 v0) (.neg (.eq v0 v0))) :th (th-excluded-middle))) ledger) t)
-    (expect "Attack: th-and-elim-l does not give the right conjunct -- must reject"
-            (check-k-proof '((0 (.to (.and a b) b) :th (th-and-elim-l))) ledger) nil)
-    ledger))
-
 (defun run-connectives-self-tests ()
-  "library/hilbert-library/00-connectives.system, the .EXISTS1 binder, and
-06-connectives.ledger."
+  "00-connectives.system and the .EXISTS1 binder."
   (let* ((ledger (connectives-ledger))
          (ledger (test-connectives-formation-and-axioms ledger))
          (ledger (test-exists1-is-a-binder ledger)))
     (test-connectives-derivation ledger))
-  (test-connectives-library (connectives-library-ledger))
   (format t "~%Connectives self-tests complete.~%"))

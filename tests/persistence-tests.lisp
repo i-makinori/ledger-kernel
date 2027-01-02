@@ -14,7 +14,7 @@
 ;;; section closes that gap: a genuine round trip through the filesystem
 ;;; (not just in-memory COMMANDS/FROM-COMMANDS), checked three ways --
 ;;; byte-for-byte command-stream fidelity, a real re-citation of a THEOREM
-;;; that itself came from @DEDUCTION, and a tamper-resistance check
+;;; made by the prover, and a tamper-resistance check
 ;;; showing a corrupted file can only ever fail to load, never smuggle in
 ;;; an unsound entry.
 
@@ -52,7 +52,7 @@ removes it)."
                                       (Y (.forall v0 C) :th (th-gen-vacuous X)))
                                     reloaded)
                      t)
-             (expect "TH-DIRECT-MP-DEMO (made by CHECK-AND-EXTEND-BY-DEDUCTION) is still citable after reload"
+             (expect "TH-DIRECT-MP-DEMO (made by the prover) is still citable after reload"
                      (check-k-proof '((0 F :hyp nil)
                                        (1 (.to (.to F G) G) :th (th-direct-mp-demo 0)))
                                      reloaded)

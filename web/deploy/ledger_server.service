@@ -22,7 +22,8 @@ After=network.target
 User=centos
 Group=centos
 
-# The repository root (ledger-kernel.asd lives here).
+# The repository root (ledger-kernel.asd lives here). The theories are read from
+# ledger-math-library beside it; LEDGER_LIBRARY names another place.
 WorkingDirectory=/home/centos/public/ledger-kernel
 
 # Listen only on localhost; nginx is the public face (ledger_server.conf).

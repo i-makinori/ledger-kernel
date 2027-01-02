@@ -37,7 +37,8 @@ nginx の後ろに置いて公開するための設定例です。サーバー�
 
    ```bash
    mkdir -p ~/public && cd ~/public
-   git clone <リポジトリの URL> ledger-kernel     # private なら deploy key などで
+   git clone https://github.com/i-makinori/ledger-kernel
+   git clone https://github.com/i-makinori/ledger-math-library    # 理論。ledger-kernel の隣に置く
    ```
 
 4. **手元で起動を確かめる**
@@ -95,6 +96,7 @@ systemd 側（`ledger_server.service`）: Lisp のヒープは 512 MB、プロ�
 ## 更新
 
 ```bash
+cd ~/public/ledger-math-library && git pull
 cd ~/public/ledger-kernel && git pull
 sudo systemctl restart ledger_server
 ```

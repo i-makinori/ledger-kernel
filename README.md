@@ -18,7 +18,14 @@ How it works is explained in [docs/guide.md](docs/guide.md) (Japanese).
 
 ## Using it
 
-SBCL is all you need. Start `sbcl` at the root of the repository.
+SBCL is all you need. The theories are in another repository, [ledger-math-library](https://github.com/i-makinori/ledger-math-library). Put the two side by side
+(or name its directory in `LEDGER_LIBRARY`), and start `sbcl` at the root of this one.
+
+```bash
+git clone https://github.com/i-makinori/ledger-kernel
+git clone https://github.com/i-makinori/ledger-math-library
+cd ledger-kernel && sbcl
+```
 
 ```lisp
 (require :asdf)
@@ -45,7 +52,6 @@ SBCL is all you need. Start `sbcl` at the root of the repository.
 | `load-theory`, `load-files` | load the library, or your own `.system` and `.ledger` files |
 | `check-k-proof` | check a proof |
 | `check-and-extend` | admit a proof as a theorem |
-| `check-and-extend-by-deduction-direct` | expand a proof of Γ, H ⊢ Φ into one of Γ ⊢ H → Φ and admit it |
 | `define-function-by-description` | define a function from existence and uniqueness theorems |
 | `write-ledger-to-file` | save a ledger as a `.ledger` file |
 | `foundations` | the axioms and inference rules a theorem rests on |
@@ -70,7 +76,7 @@ sbcl --non-interactive --eval '(require :asdf)' \
 sbcl --script tools/profile.lisp                     # time and memory per file, and the slow functions
 ```
 
-There are 558 kernel tests and 65 web tests. Many are "attacks": wrong proofs that must be rejected.
+There are 409 kernel tests, which need nothing else, and 65 web tests, which need the library. Many are "attacks": wrong proofs that must be rejected.
 
 ## Writing a proof
 
@@ -94,16 +100,11 @@ A proof is a list of lines `(NUMBER FORMULA ROLE BY)`.
 
 `a` to `h` stand for any formula; `v0`, `v1`, … are variables.
 
-## Library
+## Theories
 
-| Where | What |
-|---|---|
-| `library/hilbert-library/00-*.system` | language, classical logic, equality, descriptions, connectives, Peano arithmetic, order |
-| `01`–`03`, `05`–`07` | lemmas on propositions, predicates, equality, connectives, quantifiers |
-| `04`, `08`–`10` | laws of + and ·, order, division, Gödel's β function |
-| `library/zf-library/` | the ZF axioms (without Choice) and the empty set |
-
-The loading order is `*theories*` in `src/library.lisp`.
+The kernel has no logic of its own. Theories are in [ledger-math-library](https://github.com/i-makinori/ledger-math-library), one directory each, with everything
+that belongs to them: what they assume (`.system`: language, axioms, rules, definitions), what is proved in them
+(`.ledger`), and what makes those proofs. To add a theory, add a directory; the kernel does not change.
 
 ## What is trusted
 
@@ -116,13 +117,12 @@ The loading order is `*theories*` in `src/library.lisp`.
 - What it was proved from. A `.ledger` file can begin with a list of the axioms, rules, etc. that it rests on and the
   SHA-256 of their contents. Loading compares them, and refuses the file on a different system. Every library file
   has one.
-- Proofs made by tools, and function definitions. The library's `.ledger` files are made from the `.proof` files
-  people write. Those may use the Deduction Theorem; `prover/` turns it into ordinary steps, and the kernel does not
-  know it.
+- Proofs made by programs, and function definitions. The kernel has no tactics and does not know the Deduction
+  Theorem; programs outside write out every step, and it checks them.
 
 **Trusted**
 - The kernel's code (`src/`).
-- The axioms, rules and formation rules of `.system` files. An inconsistency cannot be seen from inside.
+- The `.system` files of the theory you use, and of those it is built on. An inconsistency cannot be seen from inside.
 
 Nothing protects a ledger from code in the same Lisp image; when in doubt, reload it from its files. There is no
 second, independent checker yet.
@@ -131,19 +131,14 @@ second, independent checker yet.
 
 ```
 src/        the kernel and the loading tools (src/package.lisp says what each file is for)
-prover/     makes .ledger files from .proof files; outside the kernel, not trusted
 web/        the web UI; outside the kernel, it only reads ledgers
-library/    systems (.system), proofs as written (.proof) and as checked (.ledger)
-tests/      kernel tests
-tools/      server, static export, profiling, making the library, generator of the arithmetic library
+tests/      kernel tests, with copies of the systems they use
+tools/      server, static export, profiling
 backup/     removed features (never loaded)
 ```
 
 ## Next
 
 Open problems and plans are in [todo.md](todo.md) (Japanese).
-
-After changing a `.proof`, `.deduction` or `.system` file, make the `.ledger` files again with
-`sbcl --script tools/build-library.lisp` and look at the difference.
 
 MIT license.

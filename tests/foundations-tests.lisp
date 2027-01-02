@@ -126,6 +126,9 @@ files; the kernel has none built in."
            (write-file "theories/more/more.ledger" "(:axiom EVIL nil (nil a))")
            (expect "Attack: an axiom in a .ledger file, which is to be checked and not believed -- must error"
                    (refused-p "more") t)
+           (theory "late" nil '("late.ledger"))
+           (expect "a .ledger file that is still to be made: the error says so"
+                   (search "do that first" (load-error (lambda () (load-theory "late" library)))) t)
            (theory "x" '("y") nil) (theory "y" '("x") nil)
            (expect "theories that use each other are refused" (refused-p "x") t)
            (theory "z" nil '("../base/base.system"))

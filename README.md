@@ -24,6 +24,7 @@ SBCL is all you need. The theories are in another repository, [ledger-math-libra
 ```bash
 git clone https://github.com/i-makinori/ledger-kernel
 git clone https://github.com/i-makinori/ledger-math-library
+(cd ledger-math-library && sbcl --script tools/build.lisp)   # make the proofs (.ledger): once, about a minute
 cd ledger-kernel && sbcl
 ```
 
@@ -64,7 +65,7 @@ sbcl --non-interactive --eval '(require :asdf)' \
      --eval '(asdf:test-system :ledger-kernel)'
 ```
 
-There are 409 tests. They need nothing outside this repository. Many are "attacks": wrong proofs that must be rejected.
+There are 410 tests. They need nothing outside this repository. Many are "attacks": wrong proofs that must be rejected.
 
 ## Writing a proof
 
@@ -91,8 +92,8 @@ A proof is a list of lines `(NUMBER FORMULA ROLE BY)`.
 ## Theories
 
 The kernel has no logic of its own. Theories are in [ledger-math-library](https://github.com/i-makinori/ledger-math-library), one directory each, with everything
-that belongs to them: what they assume (`.system`: language, axioms, rules, definitions), what is proved in them
-(`.ledger`), and what makes those proofs. To add a theory, add a directory; the kernel does not change.
+that belongs to them: what they assume (`.system`: language, axioms, rules, definitions), and what makes the
+proofs; the `.ledger` files are made from that. To add a theory, add a directory; the kernel does not change.
 
 ## What is trusted
 

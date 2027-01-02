@@ -3,12 +3,12 @@
 ;;;; A Hilbert-style proof checker. Its state is one immutable LEDGER of
 ;;;; numbered entries; every function takes the ledger it reads and returns
 ;;;; the one it makes. No function changes a global: the only special
-;;;; variable that holds state, *VERDICTS* (memoization.lisp), is bound for
+;;;; variable that holds state, *VERDICTS* (remember.lisp), is bound for
 ;;;; the extent of one check or load and changes only its speed.
 ;;;;
 ;;;; Layers, in loading order:
 ;;;;   data   tree, treap, ledger, vocabulary, debruijn, abbreviation
-;;;;   kernel meta, pattern, judgement, proof, schema, memoization,
+;;;;   kernel meta, pattern, remember, judgement, proof, schema, memoization,
 ;;;;          citation, k-proof, admission
 ;;;;   tools  sha256, foundations,
 ;;;;          reading, persistence, system-rules,

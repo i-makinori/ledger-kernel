@@ -77,7 +77,7 @@ entry, so only the rest of the item is instantiated."
                    (t (recons args
                               (if (number-p (car args)) (car args) (inst (car args)))
                               (inst-args (cdr args)))))))
-    (if (null binds)
+    (if (every (lambda (b) (eq (car b) :next-fresh)) binds) ; nothing to replace
         proof
         (mapcar (lambda (line)
                   (destructuring-bind (number formula role by) line

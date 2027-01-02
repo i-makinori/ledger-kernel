@@ -208,9 +208,11 @@ outside EXPR raised by one. (Q (DB-CLOSE E v)) is \"Q v. E\"."
   (labels ((walk (x depth)
              (cond
                ((atom x) t)
+               ;; Only a symbol in front can make X an index or a binder.
+               ((consp (car x)) (and (walk (car x) depth) (walk (cdr x) depth)))
                ((bvar-p x) (< (second x) depth))
                ((db-binder-p x) (walk (second x) (1+ depth)))
-               (t (and (walk (car x) depth) (walk (cdr x) depth))))))
+               (t (walk (cdr x) depth)))))
     (walk x 0)))
 
 ;;; --- Back to the surface (for display only) -----------------------------

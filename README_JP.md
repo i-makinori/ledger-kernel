@@ -55,27 +55,15 @@ cd ledger-kernel && sbcl
 | `write-ledger-to-file` | 台帳を `.ledger` に保存する |
 | `foundations` | 定理が依存している公理と推論規則を返す |
 
-### Web UI
-
-Hunchentoot と yason が必要です（`apt install cl-hunchentoot cl-yason`）。
-
-```bash
-sbcl --load tools/serve.lisp                              # http://127.0.0.1:8080/
-sbcl --non-interactive --load tools/export-static.lisp    # 閲覧専用の静的サイトを site/ に書き出す
-```
-
-公開するときは [web/deploy/](web/deploy/README.md) を見てください。
-
-### テストと計測
+### テスト
 
 ```bash
 sbcl --non-interactive --eval '(require :asdf)' \
      --eval '(asdf:load-asd (merge-pathnames "ledger-kernel.asd"))' \
-     --eval '(asdf:test-system :ledger-kernel)'      # Web は :ledger-kernel/web
-sbcl --script tools/profile.lisp                     # ファイルごとの時間・メモリと、遅い関数
+     --eval '(asdf:test-system :ledger-kernel)'
 ```
 
-カーネルは 409 件で、単体で動きます。Web は 65 件で、ライブラリが要ります。誤った証明が拒否されることを確かめる「攻撃」のテストを多く含みます。
+409 件あり、このリポジトリだけで動きます。誤った証明が拒否されることを確かめる「攻撃」のテストを多く含みます。
 
 ## 証明の書き方
 
@@ -124,14 +112,19 @@ sbcl --script tools/profile.lisp                     # ファイルごとの時�
 同じ Lisp の中からの改変は防げません。疑わしいときは、ファイルから読み直してください。カーネルを独立に確かめる
 別実装の検証器は、まだありません。
 
+## 関連するリポジトリ
+
+| リポジトリ | 内容 | 信頼 |
+|---|---|---|
+| ledger-kernel（ここ） | 証明を確かめる | する |
+| [ledger-math-library](https://github.com/i-makinori/ledger-math-library) | 理論。公理と、証明と、それを作るプログラム | `.system` だけする |
+| [ledger-tools](https://github.com/i-makinori/ledger-tools) | Web UI、計測、外した機能 | しない |
+
 ## 構成
 
 ```
 src/        カーネルと読み込みの道具（各ファイルの役割は src/package.lisp）
-web/        Web UI。カーネルの外側で、台帳を読むだけ
-tests/      カーネルのテストと、それが使う体系の写し
-tools/      起動、静的サイトの書き出し、計測
-backup/     外した機能（読み込まれない）
+tests/      カーネルのテスト。tests/systems/ はそのための体系で、ほかからは使わない
 ```
 
 ## これから

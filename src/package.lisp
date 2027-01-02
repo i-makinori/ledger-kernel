@@ -16,7 +16,8 @@
 ;;;;          ledgers; every derived entry passes the kernel. (The axioms
 ;;;;          and rules of a .system file are trusted.)
 ;;;;
-;;;; Programs that make proofs are in another repository, ledger-math-library.
+;;;; Programs that make proofs are in another repository, ledger-math-library,
+;;;; and the web UI and other tools in ledger-tools.
 
 (defpackage :ledger-kernel
   (:use :cl)

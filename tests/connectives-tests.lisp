@@ -7,11 +7,6 @@
   "The base system + 00-connectives.system."
   (with-systems (fol-kernel) "00-connectives.system"))
 
-(defun same-formula-p (ledger f g)
-  "T iff F and G are the same formula to the kernel (after expanding
-abbreviations and naming bound variables away)."
-  (equal (named->db f ledger) (named->db g ledger)))
-
 (defun test-connectives-formation-and-axioms (ledger)
   "The connectives are abbreviations: wffs by expansion, the same formula
 as their expansion, with no formation rule or axiom of their own."

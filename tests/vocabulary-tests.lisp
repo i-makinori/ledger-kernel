@@ -3,12 +3,6 @@
 
 (in-package :ledger-kernel)
 
-(defun commands-refused-p (commands ledger)
-  "T iff replaying COMMANDS (the content of a .ledger file) onto LEDGER
-signals an error."
-  (handler-case (progn (ledger-from-commands commands :ledger ledger) nil)
-    (error () t)))
-
 (defparameter *zero-as-variable-attack*
   '((:declare-variable-symbol zero)
     (:th boom

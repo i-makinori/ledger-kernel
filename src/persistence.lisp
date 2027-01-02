@@ -86,24 +86,39 @@ and against what they turn out to rest on afterwards (foundations.lisp)."
         (check-record-complete record (nthcdr base (ledger-entries result)) result))
       result)))
 
+(defun module-commands (module ledger)
+  "The commands of a file that rebuilds the entries MODULE of LEDGER: the
+record of what they rest on (foundations.lisp), then one for each."
+  (cons (module-record module ledger) (remove nil (mapcar #'entry-command module))))
+
+(defun write-commands (commands out)
+  "Write COMMANDS to the stream OUT as S-expressions that
+READ-FORMS-FROM-FILE reads back, each line of a proof on a line."
+  (with-standard-io-syntax
+    (let ((*package* (find-package :ledger-kernel)) (*print-case* :downcase)
+          (*print-readably* nil))
+      (dolist (command commands)
+        (case (first command)
+          ;; (:th NAME LINES) and (:rests-on HASH GROUPS)
+          ((:th :rests-on) (destructuring-bind (op name lines) command
+                             (format out "(~S ~S~% (~{~S~^~%  ~}))~%" op name lines)))
+          (t (format out "~S~%" command)))))))
+
 (defun write-commands-to-file (commands path)
-  "Write COMMANDS to PATH as plain S-expressions, one per line. *PACKAGE*
-is bound to LEDGER-KERNEL so symbols read back as the same symbols."
+  "WRITE-COMMANDS to the file PATH."
   (with-open-file (out path :direction :output :if-exists :supersede :if-does-not-exist :create)
-    (let ((*package* (find-package :ledger-kernel))
-          (*print-case* :downcase))
-      (dolist (cmd commands)
-        (prin1 cmd out)
-        (terpri out))))
+    (write-commands commands out))
   path)
 
 (defun write-ledger-to-file (ledger path)
-  "Write LEDGER's command stream (LEDGER-COMMANDS) to PATH, preceded by the
-record of what it rests on."
-  (let ((own (remove-if (lambda (e) (and (eq (first (entry-origin e)) :primitive)
-                                         (not (by-description-p e))))
-                        (ledger-entries ledger))))
-    (write-commands-to-file (cons (module-record own ledger) (ledger-commands ledger)) path)))
+  "Write LEDGER's own entries, those that are not from a .system file, to
+PATH (MODULE-COMMANDS)."
+  (write-commands-to-file
+   (module-commands (remove-if (lambda (e) (and (eq (first (entry-origin e)) :primitive)
+                                                (not (by-description-p e))))
+                               (ledger-entries ledger))
+                    ledger)
+   path))
 
 (defun read-ledger-from-file (path &key (log (silent-log))
                                      (ledger (error "READ-LEDGER-FROM-FILE: :LEDGER is required.")))

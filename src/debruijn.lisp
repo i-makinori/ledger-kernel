@@ -215,44 +215,6 @@ outside EXPR raised by one. (Q (DB-CLOSE E v)) is \"Q v. E\"."
 
 ;;; --- Back to the surface (for display only) -----------------------------
 
-(defun db->bv-named (x &optional (start 1))
-  "Kernel form X with its binders named ?BV<start>, ?BV<start+1>, ... in
-order of appearance (a preorder walk), for display. Distinct binders get
-distinct names, so nothing is shadowed and NAMED->DB gives back X. A
-rule's own binders over pattern variables, (Q ?x P), are left as they
-are and not counted."
-  (let ((n (1- start)))
-    (labels ((conv (x env)
-               (cond
-                 ((bvar-p x) (or (nth (second x) env) x))
-                 ((db-binder-p x)
-                  (let ((v (bound-pattern-variable (incf n))))
-                    (list (first x) v (conv (second x) (cons v env)))))
-                 ((consp x) (cons (conv (car x) env) (conv (cdr x) env)))
-                 (t x))))
-      (conv x nil))))
-
-(defun db->named (x ledger)
-  "A surface form of kernel form X, naming each binder with the first
-declared variable of LEDGER that is neither free in its body nor the name
-of an enclosing binder (a fresh %n if the declared ones run out). For
-display; the kernel never reads the result."
-  (let ((candidates (sigma-variable-symbols ledger)))
-    (labels ((pick (body outer)
-               (or (find-if (lambda (v) (and (not (member v outer :test #'eq))
-                                             (not (occurs-symbol-p v body))))
-                            candidates)
-                   (fresh-var (next-fresh-index body outer))))
-             (conv (x env)
-               (cond
-                 ((bvar-p x) (or (nth (second x) env) x))
-                 ((db-binder-p x)
-                  (let ((v (pick (second x) env)))
-                    (list (first x) v (conv (second x) (cons v env)))))
-                 ((consp x) (cons (conv (car x) env) (conv (cdr x) env)))
-                 (t x))))
-      (conv x nil))))
-
 (defun substitute-named (var term form)
   "Surface-syntax substitution: FORM with TERM replacing the free
 occurrences of VAR, stopping under a binder that rebinds VAR. Not

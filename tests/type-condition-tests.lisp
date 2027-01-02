@@ -37,24 +37,6 @@
     ((P10) (.to (.eq ?s ?t) (.to (.eq ?u ?v) (.eq (* ?s ?u) (* ?t ?v))))
      (?s term) (?t term) (?u term) (?v term))))
 
-(defun expect-axiom-types-checked (instances ledger)
-  "For each of INSTANCES: the good instance is accepted, and it is rejected
-with any one place holding an undeclared symbol or one of the other kind."
-  (loop for (by formula . places) in instances
-        for good = (loop for (place kind) in places
-                         for wff in '(A B C D) for term in '(v2 v3 v4 v5)
-                         collect (cons place (if (eq kind 'wff) wff term)))
-        do (flet ((accepted-p (values)
-                    (check-k-proof (list (list 0 (sublis values formula) :axiom (sublis values by)))
-                                   ledger)))
-             (expect (format nil "~A: a well-typed instance" (car by)) (accepted-p good) t)
-             (loop for (place kind) in places
-                   do (expect (format nil "Attack: ~A with ~A not a ~(~A~) -- must reject"
-                                      (car by) place kind)
-                              (or (accepted-p (acons place 'undeclared good))
-                                  (accepted-p (acons place (if (eq kind 'wff) 'v2 'A) good)))
-                              nil)))))
-
 (defun test-constants-are-not-variables (pa)
   "The constant ZERO must not pass for a variable: through Gen it would
 give P(0) |- forall x. P(x)."

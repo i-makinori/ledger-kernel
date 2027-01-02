@@ -3,12 +3,6 @@
 
 (in-package :ledger-kernel)
 
-(defun with-changed-directive (specs old new)
-  "SPECS with the directive OLD replaced by NEW (removed if NIL)."
-  (loop for directive in specs
-        if (not (equal (second directive) old)) collect directive
-          else if new collect new))
-
 (defun peano-variant (old new)
   "Peano arithmetic, its directive named OLD changed to NEW."
   (bootstrap-kernel-from-spec
@@ -16,10 +10,6 @@
     (mapcan #'read-system-spec-from-file
             (mapcar #'system-file (append *foundation-systems*
                                           '("00-peano-arithmetic.system" "00-peano-order.system")))) old new)))
-
-(defun load-error (thunk)
-  "The message of the error THUNK signals, or NIL."
-  (handler-case (progn (funcall thunk) nil) (error (e) (princ-to-string e))))
 
 (defun test-sha256 ()
   (expect "SHA-256 of the standard's examples"

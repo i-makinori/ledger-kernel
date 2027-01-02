@@ -56,27 +56,15 @@ cd ledger-kernel && sbcl
 | `write-ledger-to-file` | save a ledger as a `.ledger` file |
 | `foundations` | the axioms and inference rules a theorem rests on |
 
-### Web UI
-
-It needs Hunchentoot and yason (`apt install cl-hunchentoot cl-yason`).
-
-```bash
-sbcl --load tools/serve.lisp                              # http://127.0.0.1:8080/
-sbcl --non-interactive --load tools/export-static.lisp    # write a read-only static site to site/
-```
-
-To serve it publicly, see [web/deploy/](web/deploy/README.md).
-
-### Tests and profiling
+### Tests
 
 ```bash
 sbcl --non-interactive --eval '(require :asdf)' \
      --eval '(asdf:load-asd (merge-pathnames "ledger-kernel.asd"))' \
-     --eval '(asdf:test-system :ledger-kernel)'      # :ledger-kernel/web for the web UI
-sbcl --script tools/profile.lisp                     # time and memory per file, and the slow functions
+     --eval '(asdf:test-system :ledger-kernel)'
 ```
 
-There are 409 kernel tests, which need nothing else, and 65 web tests, which need the library. Many are "attacks": wrong proofs that must be rejected.
+There are 409 tests. They need nothing outside this repository. Many are "attacks": wrong proofs that must be rejected.
 
 ## Writing a proof
 
@@ -127,14 +115,19 @@ that belongs to them: what they assume (`.system`: language, axioms, rules, defi
 Nothing protects a ledger from code in the same Lisp image; when in doubt, reload it from its files. There is no
 second, independent checker yet.
 
+## Related repositories
+
+| Repository | What | Trusted |
+|---|---|---|
+| ledger-kernel (this one) | checks proofs | yes |
+| [ledger-math-library](https://github.com/i-makinori/ledger-math-library) | theories: axioms, and proofs and the programs that make them | the `.system` files only |
+| [ledger-tools](https://github.com/i-makinori/ledger-tools) | the web UI, profiling, removed features | no |
+
 ## Layout
 
 ```
 src/        the kernel and the loading tools (src/package.lisp says what each file is for)
-web/        the web UI; outside the kernel, it only reads ledgers
-tests/      kernel tests, with copies of the systems they use
-tools/      server, static export, profiling
-backup/     removed features (never loaded)
+tests/      kernel tests; tests/systems/ is the logic they use, and nothing else should
 ```
 
 ## Next
